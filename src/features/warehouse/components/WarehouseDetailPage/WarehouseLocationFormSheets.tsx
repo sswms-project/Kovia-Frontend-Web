@@ -77,10 +77,12 @@ export function ZoneFormSheet({
   isPending,
   defaultValues,
   stagingDefaults,
+  existingLocations,
   onOpenChange,
   onSubmit,
 }: LocationFormSheetProps<ZoneFormValues> & {
   readonly stagingDefaults?: { receiving?: boolean; outbound?: boolean; isolation?: boolean }
+  readonly existingLocations?: readonly { rackCode: string; rackName: string }[]
 }) {
   const form = useForm<ZoneFormValues>({ resolver: zodResolver(zoneSchema), defaultValues })
   const { errors } = form.formState
@@ -168,12 +170,39 @@ export function ZoneFormSheet({
                 <FieldError errors={[errors.description]} />
               </Field>
               <PhysicalDetailsFields />
+              {mode === 'update' && (
+                <Field className="md:col-span-2">
+                  <FieldLabel>Vị trí hiện có trong khu vực</FieldLabel>
+                  <p className="text-sm break-words">
+                    {existingLocations?.length
+                      ? existingLocations
+                          .map((location) => `${location.rackCode} · ${location.rackName}`)
+                          .join('; ')
+                      : 'Chưa có kệ hoặc điểm tập kết.'}
+                  </p>
+                  {(stagingDefaults?.receiving ||
+                    stagingDefaults?.outbound ||
+                    stagingDefaults?.isolation) && (
+                    <p className="text-muted-foreground text-sm">
+                      Điểm mặc định của kho trong khu vực này:{' '}
+                      {[
+                        stagingDefaults.receiving && 'Điểm nhận hàng / chờ cất',
+                        stagingDefaults.outbound && 'Điểm chờ xuất',
+                        stagingDefaults.isolation && 'Điểm cách ly hàng hỏng / hết hạn',
+                      ]
+                        .filter(Boolean)
+                        .join('; ')}
+                      .
+                    </p>
+                  )}
+                </Field>
+              )}
               <Field
                 className="md:col-span-2"
                 data-invalid={Boolean(errors.createOutboundStagingPoint)}
               >
                 <FieldLabel id="zone-staging-label">
-                  {mode === 'create' ? 'Tạo sẵn điểm tập kết' : 'Bổ sung điểm tập kết'}
+                  {mode === 'create' ? 'Tạo sẵn điểm tập kết' : 'Bổ sung điểm tập kết (tùy chọn)'}
                 </FieldLabel>
                 <RadioGroup
                   aria-labelledby="zone-staging-label"
@@ -206,7 +235,7 @@ export function ZoneFormSheet({
                   <Field orientation="horizontal">
                     <RadioGroupItem id="zone-staging-none" value="none" />
                     <FieldLabel htmlFor="zone-staging-none">
-                      {mode === 'create' ? 'Không tạo' : 'Không bổ sung'}
+                      {mode === 'create' ? 'Không tạo' : 'Giữ nguyên, không bổ sung'}
                     </FieldLabel>
                   </Field>
                   <Field orientation="horizontal">
@@ -252,9 +281,9 @@ export function ZoneFormSheet({
                   </Field>
                 )}
                 <p id="zone-staging-description" className="text-muted-foreground text-sm">
-                  Tự tạo điểm tập kết và vị trí bên dưới, không cần tạo kệ/ô thủ công. Điểm đã có sẽ
-                  được giữ nguyên, không tạo trùng hoặc đổi chức năng. Không bổ sung không xóa điểm
-                  hiện có.
+                  {mode === 'create'
+                    ? 'Tự tạo điểm tập kết và vị trí bên dưới, không cần tạo kệ/ô thủ công.'
+                    : 'Lựa chọn bên dưới chỉ dùng để bổ sung điểm tập kết. Giữ nguyên, không bổ sung sẽ giữ các điểm hiện có; không xóa hoặc đổi chức năng. Chọn loại điểm đã có sẽ sử dụng lại điểm đó, không tạo trùng.'}
                 </p>
                 <FieldError errors={[errors.createOutboundStagingPoint]} />
               </Field>

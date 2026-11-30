@@ -1,3 +1,4 @@
+import { USER_ROLES } from '@/config/roles'
 import {
   Eye,
   LockKeyhole,
@@ -106,12 +107,14 @@ export function StaffDirectoryTable({
             <Eye className="size-4" aria-hidden="true" />
             Xem chi tiết
           </DropdownMenuItem>
-          {canAssignWarehouse && person.status === 'Active' && (
-            <DropdownMenuItem onSelect={() => onAssignWarehouse(person)}>
-              <Warehouse className="size-4" aria-hidden="true" />
-              Quản lý vai trò & kho
-            </DropdownMenuItem>
-          )}
+          {canAssignWarehouse &&
+            (person.status === 'Active' ||
+              (person.status === 'Inactive' && person.role === USER_ROLES.WarehouseManager)) && (
+              <DropdownMenuItem onSelect={() => onAssignWarehouse(person)}>
+                <Warehouse className="size-4" aria-hidden="true" />
+                Quản lý vai trò & kho
+              </DropdownMenuItem>
+            )}
           {canManageStatus && person.status === 'Active' && (
             <DropdownMenuItem variant="destructive" onSelect={() => onChangeStatus(person)}>
               <LockKeyhole aria-hidden="true" />

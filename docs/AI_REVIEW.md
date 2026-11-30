@@ -3266,3 +3266,23 @@ Role: Codex implementer/focused self-review. Release-review M1 fixed. User autho
 - Added2 regressions covering initial queryless Back/Forward and retained warehouse/search/status/pageSize/dateFrom. Both failed before fix and passed after. Existing explicit-filter typing test now expects a separate replacement for the snapshot, in addition to debounce replacement.
 - 29/29 targeted tests in6 files, scoped ESLint and diff-check passed. No full local build/typecheck rerun due C: about1GiB; CI/Vercel must verify before merging. No database commands, BE/shared component/schema or permission changes.
 - GitNexus did not resolve new hook; caller manually checked (LowStockAlertsPage). No zero-impact claim. Fix scoped to hook/tests/docs; preexisting AGENTS/CLAUDE/outputs edits excluded from commit.
+
+## 2026-11-30 — Owner warehouse assignment conflict recovery
+
+Implementer: Codex; self-verification, not independent approval. Source implementation complete; live browser/SQL race acceptance pending. Plan: ../outputs/ke-hoach-sua-phan-cong-kho-owner-20261130.md.
+
+GET now returns per-warehouse manager lists/conflict flags instead of blocking the entire tenant. Includes inactive nonterminated managers consistently with write rules. Legacy manager fields are populated only for exactly one occupant. PUT checks replacement only when adding a warehouse or promoting to manager; existing unrelated conflicts no longer prevent removal. Owner can remove-only assignments for an inactive manager, without changing role/status. Staff last-active-warehouse and concurrency/replacement guards retained. FE displays conflicts, errors, inactive managers, protects stale snapshots, and confirms removals. No migration or deployed database commands.
+
+Verification: 27/27 StaffWarehouseAssignmentTests pass (in-memory). Test fixture reuses roles by name to reflect production identity; no validation assertions weakened. Default build initially failed copying obsolete API/tmp content; verified using command-only -p:EnableDefaultContentItems=false, no project edits or cleanup. FE focused 3/3 component tests pass, changed-scope lint passes. Full FE typecheck has unrelated existing errors; see workspace outputs/staff-assignment-typecheck-20261130.log. Native/live UI and SQL concurrency not certified. No commit/push/deploy.
+
+## 2026-11-30 — Owner assignment self-review round 1
+
+Role: implementer self-review, not independent approval. State: APPROVED_FINAL for scoped source review (no Blocker/High identified); Medium UX finding OWNER-ASSIGN-R1 remains open. This does not certify live acceptance or SQL races.
+
+OWNER-ASSIGN-R1 Medium — StaffWarehouseAssignmentDialog.tsx:175 disables an inactive manager's warehouse checkbox based on its edited selected value. After an accidental uncheck the same originally assigned warehouse cannot be reselected, although restoring it is not a new assignment. Reproduced using actual Dialog + RHF + checkbox in ignored FE outputs/staff-assignment-review-20261130.test.tsx: expected undo fails because the button is disabled. Base disabling for inactive managers on the original assignedWarehouseIds, not the current selection; retain server removal-only checks and block truly new warehouses.
+
+Rerun: BE focused 27/27 pass; tracked FE tests 3/3 pass. Added review-only probe fails as expected and is not part of production source. Existing tracked tests mock the dialog and miss this interaction. Native/live browser, SQL race and full project green typecheck remain unverified. No source fix, commit, push, database commands or deployment in this review. Preexisting AGENTS/CLAUDE edits preserved.
+
+## 2026-11-30 — OWNER-ASSIGN-R1 fixed and commit checkpoint
+
+The dialog now receives original assignment IDs. Inactive manager checkboxes permit undo for original warehouses while blocking new ones; originally assigned inactive warehouses can also be restored locally. Tracked real-dialog regression confirms uncheck/recheck and a new warehouse remaining disabled. FE 4/4 tests pass; changed-source lint passes. BE remains 27/27 focused tests passed. Full FE typecheck still has unrelated existing errors; live UI and SQL race acceptance pending. No deployed DB commands or migration. User authorized commit, not push. This is implementer self-verification.
