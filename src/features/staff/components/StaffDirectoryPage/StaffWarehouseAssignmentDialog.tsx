@@ -29,6 +29,7 @@ interface StaffWarehouseAssignmentDialogProps {
   readonly onRoleChange: (role: WarehouseRole) => void
   readonly warehouses: readonly StaffWarehouseOption[]
   readonly selectedIds: readonly string[]
+  readonly initialIds: readonly string[]
   readonly replacements: readonly StaffWarehouseOption[]
   readonly confirmed: boolean
   readonly search: string
@@ -56,6 +57,7 @@ export function StaffWarehouseAssignmentDialog({
   onRoleChange,
   warehouses,
   selectedIds,
+  initialIds,
   replacements,
   confirmed,
   search,
@@ -95,7 +97,7 @@ export function StaffWarehouseAssignmentDialog({
               type="button"
               size="sm"
               variant={role === USER_ROLES.WarehouseManager ? 'default' : 'outline'}
-              disabled={isPending}
+              disabled={isPending || person.status !== 'Active'}
               onClick={() => onRoleChange(USER_ROLES.WarehouseManager)}
             >
               Quản lý kho
@@ -104,7 +106,7 @@ export function StaffWarehouseAssignmentDialog({
               type="button"
               size="sm"
               variant={role === USER_ROLES.WarehouseStaff ? 'default' : 'outline'}
-              disabled={isPending}
+              disabled={isPending || person.status !== 'Active'}
               onClick={() => onRoleChange(USER_ROLES.WarehouseStaff)}
             >
               Nhân viên kho
@@ -132,7 +134,7 @@ export function StaffWarehouseAssignmentDialog({
         <div className="flex items-center justify-between gap-3 text-sm">
           <span className="font-medium">Kho làm việc</span>
           <span className="text-muted-foreground" role="status">
-            {selectedIds.length} kho đã chọn
+            {isLoading || isError ? 'Chưa tải được phân công' : `${selectedIds.length} kho đã chọn`}
           </span>
         </div>
         <div className="relative">
@@ -172,7 +174,10 @@ export function StaffWarehouseAssignmentDialog({
                       <Checkbox
                         checked={selected}
                         disabled={
-                          isPending || isStale || (warehouse.status !== 'Active' && !selected)
+                          isPending ||
+                          isStale ||
+                          (warehouse.status !== 'Active' && !initialIds.includes(warehouse.id)) ||
+                          (person.status !== 'Active' && !initialIds.includes(warehouse.id))
                         }
                         onCheckedChange={() => onToggle(warehouse.id)}
                         aria-label={warehouse.warehouseName}
@@ -185,7 +190,24 @@ export function StaffWarehouseAssignmentDialog({
                           {warehouse.warehouseCode}
                           {warehouse.status !== 'Active' ? ' · Ngừng hoạt động' : ''}
                         </span>
-                        {warehouse.managerId && (
+                        {warehouse.hasManagerConflict && (
+                          <span className="text-destructive mt-1 block text-xs" role="status">
+                            Trùng phân công quản lý. Mở từng người trong danh sách Quản lý và gỡ
+                            phân công dư trước khi thay người phụ trách.
+                          </span>
+                        )}
+                        {warehouse.managerAssignments?.map((manager) => (
+                          <span
+                            key={manager.userId}
+                            className="text-muted-foreground mt-1 block text-xs"
+                          >
+                            Quản lý: {manager.fullName}
+                            {manager.status !== 'Active'
+                              ? ' · Tài khoản ngừng hoạt động, vẫn còn phân công'
+                              : ''}
+                          </span>
+                        ))}
+                        {!warehouse.managerAssignments?.length && warehouse.managerId && (
                           <span className="text-muted-foreground mt-1 block text-xs break-words">
                             Quản lý: {warehouse.managerName || warehouse.managerId}
                           </span>

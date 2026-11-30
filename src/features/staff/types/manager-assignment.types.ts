@@ -22,6 +22,8 @@ export interface StaffWarehouseOption {
   status: string
   managerId: string | null
   managerName: string | null
+  managerAssignments?: { userId: string; fullName: string; status: string }[]
+  hasManagerConflict?: boolean
 }
 
 export interface StaffWarehouseAssignments {
