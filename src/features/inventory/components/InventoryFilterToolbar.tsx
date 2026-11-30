@@ -29,28 +29,42 @@ export function InventoryWarehouseFilter({
   readonly requireWarehouse?: boolean
   readonly disabled?: boolean
 }) {
+  const placeholder = requireWarehouse ? 'Chọn kho' : 'Tất cả kho được phép'
+  const unavailable = disabled ? 'Đang tải kho…' : 'Kho đã chọn không có trong danh sách'
+  const selectedLabel =
+    options.find((option) => option.value === value)?.label ?? (value ? unavailable : placeholder)
+
   return (
-    <NativeSelect
-      aria-label="Kho"
-      className="w-full [&_select]:h-11 sm:[&_select]:h-8"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      disabled={disabled}
-    >
-      <NativeSelectOption value="">
-        {requireWarehouse ? 'Chọn kho' : 'Tất cả kho được phép'}
-      </NativeSelectOption>
-      {value && !options.some((option) => option.value === value) && (
-        <NativeSelectOption value={value} disabled>
-          {disabled ? 'Đang tải kho…' : 'Kho đã chọn không có trong danh sách'}
-        </NativeSelectOption>
-      )}
-      {options.map((option) => (
-        <NativeSelectOption key={option.value} value={option.value}>
-          {option.label}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+    <div className="relative w-full min-w-0">
+      <NativeSelect
+        aria-label="Kho"
+        title={selectedLabel}
+        className="w-full [&_select]:h-11 [&_select]:text-transparent sm:[&_select]:h-8"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
+      >
+        <NativeSelectOption value="">{placeholder}</NativeSelectOption>
+        {value && !options.some((option) => option.value === value) && (
+          <NativeSelectOption value={value} disabled>
+            {unavailable}
+          </NativeSelectOption>
+        )}
+        {options.map((option) => (
+          <NativeSelectOption key={option.value} value={option.value}>
+            {option.label}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      {/* Native select text can paint underneath the custom chevron despite padding. */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 right-8 left-2.5 flex min-w-0 items-center text-xs"
+        style={disabled ? { opacity: 0.5 } : undefined}
+      >
+        <span className="truncate">{selectedLabel}</span>
+      </span>
+    </div>
   )
 }
 

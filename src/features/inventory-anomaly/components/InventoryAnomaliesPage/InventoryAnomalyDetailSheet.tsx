@@ -16,15 +16,14 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { formatInventoryDate } from '@/features/inventory/utils/inventory-format'
 import {
-  formatReferenceId,
   formatStockMovementQuantity,
-  formatStockMovementReference,
   formatStockMovementType,
 } from '@/features/inventory/utils/stock-movement-format'
 import type { ReviewInventoryAnomalyFormValues } from '../../schemas/review-inventory-anomaly.schema'
 import type { AnomalyReviewDecision, InventoryAnomaly } from '../../types/inventory-anomaly.types'
 import { formatAnomalyReason } from '../../utils/anomaly-reasons'
 import { AnomalyReviewBadge, AnomalySeverityBadge } from './AnomalyBadges'
+import { AnomalySourceDocument } from './AnomalySourceDocument'
 
 interface InventoryAnomalyDetailSheetProps {
   readonly anomaly: InventoryAnomaly | null
@@ -156,13 +155,7 @@ export function InventoryAnomalyDetailSheet({
                   {anomaly.performedByName || 'Chưa xác định'}
                 </DetailRow>
                 <DetailRow label="Chứng từ">
-                  {formatStockMovementReference(anomaly.referenceType)}{' '}
-                  <span
-                    className="text-muted-foreground font-mono text-xs"
-                    title={anomaly.referenceId}
-                  >
-                    {formatReferenceId(anomaly.referenceId)}
-                  </span>
+                  <AnomalySourceDocument anomaly={anomaly} />
                 </DetailRow>
               </dl>
             </section>
