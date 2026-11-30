@@ -3,6 +3,7 @@
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { LookupCombobox } from '@/features/inbound-request/components/InboundRequestFormPage/LookupCombobox'
 import { useStockIssueSourceOptions } from '../../hooks/use-stock-issue-source-options'
 import type { StockIssueSourcesValues } from '../../schemas/stock-issue-sources.schema'
@@ -34,13 +35,18 @@ export function StockIssueSourceRow({
   )
   const error = form.formState.errors.allocations?.[index]
   return (
-    <div className="grid min-w-0 gap-3 border-b py-3 sm:grid-cols-[minmax(0,1fr)_9rem_auto] [&_input]:min-h-11 sm:[&_input]:min-h-9">
-      <div className="min-w-0">
+    <div className="grid min-w-0 gap-3 border-b py-3 sm:grid-cols-[minmax(0,1fr)_9rem_auto] sm:gap-y-1 [&_[data-slot=input-group]]:h-11 sm:[&_[data-slot=input-group]]:h-9">
+      <Field
+        className="min-w-0 gap-1 sm:row-span-3 sm:grid sm:grid-rows-subgrid"
+        data-invalid={Boolean(error?.inventoryStockId)}
+      >
+        <FieldLabel htmlFor={`source-location-${index}`}>Vị trí / lô</FieldLabel>
         <Controller
           control={form.control}
           name={`allocations.${index}.inventoryStockId`}
           render={({ field }) => (
             <LookupCombobox
+              id={`source-location-${index}`}
               value={field.value}
               options={options}
               selectedOption={value?.path ? { value: field.value, label: value.path } : undefined}
@@ -58,36 +64,40 @@ export function StockIssueSourceRow({
             />
           )}
         />
-        {error?.inventoryStockId && (
-          <p role="alert" className="text-destructive text-sm">
-            {error.inventoryStockId.message}
-          </p>
-        )}
-        {sources.isError && (
-          <div role="alert" className="mt-1 text-sm">
-            Chưa tải được nguồn.{' '}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void sources.refetch()}
-            >
-              Thử lại
-            </Button>
-          </div>
-        )}
-        {options.find((option) => option.value === value?.inventoryStockId)?.description && (
-          <p className="text-muted-foreground mt-1 text-xs">
-            {options.find((option) => option.value === value?.inventoryStockId)?.description}
-          </p>
-        )}
-      </div>
-      <div>
-        <label htmlFor={`source-quantity-${index}`} className="text-sm">
-          SL ({item.enteredUnitName})
-        </label>
+        <div className="min-w-0">
+          {error?.inventoryStockId && (
+            <p role="alert" className="text-destructive text-sm">
+              {error.inventoryStockId.message}
+            </p>
+          )}
+          {sources.isError && (
+            <div role="alert" className="mt-1 text-sm">
+              Chưa tải được nguồn.{' '}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void sources.refetch()}
+              >
+                Thử lại
+              </Button>
+            </div>
+          )}
+          {options.find((option) => option.value === value?.inventoryStockId)?.description && (
+            <p className="text-muted-foreground mt-1 text-xs">
+              {options.find((option) => option.value === value?.inventoryStockId)?.description}
+            </p>
+          )}
+        </div>
+      </Field>
+      <Field
+        className="min-w-0 gap-1 sm:row-span-3 sm:grid sm:grid-rows-subgrid"
+        data-invalid={Boolean(error?.quantity)}
+      >
+        <FieldLabel htmlFor={`source-quantity-${index}`}>SL ({item.enteredUnitName})</FieldLabel>
         <Input
           id={`source-quantity-${index}`}
+          className="h-11 sm:h-9"
           type="number"
           inputMode="numeric"
           min="1"
@@ -96,16 +106,18 @@ export function StockIssueSourceRow({
           aria-invalid={Boolean(error?.quantity)}
           {...form.register(`allocations.${index}.quantity`, { valueAsNumber: true })}
         />
-        {error?.quantity && (
-          <p role="alert" className="text-destructive text-sm">
-            {error.quantity.message}
-          </p>
-        )}
-      </div>
+        <div>
+          {error?.quantity && (
+            <p role="alert" className="text-destructive text-sm">
+              {error.quantity.message}
+            </p>
+          )}
+        </div>
+      </Field>
       <Button
         type="button"
         variant="outline"
-        className="min-h-11 self-end sm:min-h-9"
+        className="min-h-11 self-start sm:col-start-3 sm:row-start-2 sm:min-h-9"
         disabled={disabled}
         onClick={onRemove}
         aria-label={`Bỏ nguồn ${index + 1} của ${item.sku}`}

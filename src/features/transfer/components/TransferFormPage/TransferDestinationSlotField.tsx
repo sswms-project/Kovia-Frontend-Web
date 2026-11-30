@@ -54,7 +54,7 @@ export function TransferDestinationSlotField({
   return (
     <Field data-invalid={Boolean(error)}>
       <FieldLabel className="text-xs lg:sr-only" htmlFor={inputId}>
-        Vị trí đến (không bắt buộc)
+        Vị trí cất hàng (không bắt buộc)
       </FieldLabel>
       <div className="flex items-center gap-1">
         <div className="min-w-0 flex-1">
@@ -63,9 +63,9 @@ export function TransferDestinationSlotField({
             value={slotId}
             options={options}
             selectedOption={pickedOption?.value === slotId ? pickedOption : knownOption}
-            placeholder="Chọn vị trí đến (có thể để trống)"
+            placeholder="Chọn vị trí cất hàng (có thể để trống)"
             emptyMessage="Kho nhập chưa có vị trí phù hợp."
-            ariaLabel={`Vị trí đến dòng ${index + 1}`}
+            ariaLabel={`Vị trí cất hàng dòng ${index + 1}`}
             isLoading={isLoading}
             isInvalid={Boolean(error)}
             disabled={locked}
@@ -90,7 +90,7 @@ export function TransferDestinationSlotField({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label={`Bỏ vị trí đến dòng ${index + 1}`}
+            aria-label={`Bỏ vị trí cất hàng dòng ${index + 1}`}
             onClick={() => setSlot('')}
           >
             <X aria-hidden="true" />
@@ -110,7 +110,7 @@ export function TransferDestinationSlotField({
       <TransferSlotMapDialog
         open={isMapOpen}
         onOpenChange={setIsMapOpen}
-        title="Chọn vị trí đến trên sơ đồ kho nhập"
+        title="Chọn vị trí cất hàng trên sơ đồ kho nhận"
         description="Chọn ô sẽ cất hàng khi nhận. Đây chỉ là gợi ý cho kho nhập; nhân viên vẫn quét mã ô khi cất hàng."
         warehouseId={destinationWarehouseId}
         onConfirm={({ slotId: pickedSlotId, label }) => {

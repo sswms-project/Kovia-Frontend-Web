@@ -830,7 +830,8 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
             }}
           >
             <fieldset disabled={props.isPending || props.isCreateUncertain} className="grid gap-3">
-              <FieldGroup className="bg-card grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+              {/* Explicit breakpoint grids need no size container; containment can collapse fields after a line reset. */}
+              <FieldGroup className="bg-card [container-type:normal] grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
                 <BusinessCodeField
                   label="Mã chứng từ *"
                   error={errors.code}
@@ -874,7 +875,7 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
                   </Button>
                 </p>
               ) : null}
-              <FieldGroup className="bg-card grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+              <FieldGroup className="bg-card [container-type:normal] grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
                 {(
                   [
                     ['warehouseId', 'Kho', props.managedWarehouseOptions, 'Chọn kho'],
@@ -1025,7 +1026,7 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
                   </Field>
                 ))}
               </FieldGroup>
-              <FieldGroup className="bg-muted/30 grid gap-4 rounded-lg border p-4 sm:grid-cols-3">
+              <FieldGroup className="bg-muted/30 [container-type:normal] grid gap-4 rounded-lg border p-4 sm:grid-cols-3">
                 <Field>
                   <FieldLabel htmlFor="opening-new-lot">Số lô mới (nếu chưa có)</FieldLabel>
                   <Input
@@ -1052,7 +1053,7 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
                   <FieldError errors={errors.expiryDate ? [errors.expiryDate] : undefined} />
                 </Field>
               </FieldGroup>
-              <FieldGroup className="bg-card grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+              <FieldGroup className="bg-card [container-type:normal] grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
                 <Field data-invalid={Boolean(errors.quantity)}>
                   <FieldLabel htmlFor="opening-quantity">
                     Số lượng ({selectedUnit?.unitName ?? 'đơn vị cơ sở'})
