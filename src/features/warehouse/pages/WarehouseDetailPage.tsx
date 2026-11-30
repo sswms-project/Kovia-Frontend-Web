@@ -103,6 +103,7 @@ export function WarehouseDetailPage({ warehouseId }: WarehouseDetailPageProps) {
         <ZoneFormSheet
           open
           mode={target.zone ? 'update' : 'create'}
+          existingLocations={target.zone?.racks}
           isPending={createZone.isPending || updateZone.isPending}
           stagingDefaults={{ isolation: target.zone?.isDefaultIsolationPoint }}
           defaultValues={{

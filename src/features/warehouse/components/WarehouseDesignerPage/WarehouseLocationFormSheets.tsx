@@ -84,6 +84,9 @@ export function WarehouseLocationFormSheets({ editor, scene }: WarehouseLocation
         <ZoneFormSheet
           open
           mode="update"
+          existingLocations={scene.racks.filter(
+            (rack) => rack.zoneId === locationEditTarget.location.id
+          )}
           isPending={isUpdatingZone}
           stagingDefaults={{
             receiving: locationEditTarget.location.isDefaultReceivingPoint,

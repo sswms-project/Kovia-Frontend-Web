@@ -496,6 +496,9 @@ export function WarehouseLayoutPage({ warehouseId }: WarehouseLayoutPageProps) {
         <ZoneFormSheet
           open
           mode={zoneFormTarget.mode}
+          existingLocations={
+            zoneFormTarget.mode === 'update' ? zoneFormTarget.zone.racks : undefined
+          }
           stagingDefaults={
             zoneFormTarget.mode === 'update'
               ? {
