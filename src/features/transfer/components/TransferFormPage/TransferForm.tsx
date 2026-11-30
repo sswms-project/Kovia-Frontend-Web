@@ -15,6 +15,7 @@ import { lineGridColumns } from './line-grid'
 import { TransferLineRow, type TransferLineLockInfo } from './TransferLineRow'
 import type { BusinessCodeFieldProps } from '@/components/forms/BusinessCodeField'
 import { TransferAllocationHelp } from './TransferAllocationHelp'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 export type { TransferFormMode, WarehouseSelectOption }
 
@@ -156,7 +157,7 @@ export function TransferForm({
             </Button>
           </div>
           <div
-            className={`text-muted-foreground bg-muted hidden gap-3 border-b px-3 py-2 text-xs font-medium lg:grid ${lineGridColumns(showSourceSlot, showDestinationSlot)}`}
+            className={`text-muted-foreground bg-muted hidden items-start gap-3 border-b px-3 py-2 text-xs font-medium lg:grid ${lineGridColumns(showSourceSlot, showDestinationSlot)}`}
           >
             <span>#</span>
             <span>Sản phẩm</span>
@@ -165,12 +166,34 @@ export function TransferForm({
             <span>SL theo ĐVT chính</span>
             <span>Tồn khả dụng kho xuất</span>
             {showSourceSlot ? (
-              <span className="flex items-center gap-1">
-                Vị trí đi (không bắt buộc)
+              <div className="flex min-w-0 items-start gap-1">
+                <div className="min-w-0">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span tabIndex={0} className="cursor-help">
+                        Vị trí lấy hàng
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>Vị trí lấy hàng tại kho xuất</TooltipContent>
+                  </Tooltip>
+                  <span className="block font-normal">(không bắt buộc)</span>
+                </div>
                 <TransferAllocationHelp />
-              </span>
+              </div>
             ) : null}
-            {showDestinationSlot ? <span>Vị trí đến</span> : null}
+            {showDestinationSlot ? (
+              <div className="min-w-0">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span tabIndex={0} className="cursor-help">
+                      Vị trí cất hàng
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>Vị trí cất hàng tại kho nhận</TooltipContent>
+                </Tooltip>
+                <span className="block font-normal">(không bắt buộc)</span>
+              </div>
+            ) : null}
             <span />
           </div>
           {errors.lines?.message || errors.lines?.root?.message ? (

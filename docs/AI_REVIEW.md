@@ -3286,3 +3286,45 @@ Rerun: BE focused 27/27 pass; tracked FE tests 3/3 pass. Added review-only probe
 ## 2026-11-30 — OWNER-ASSIGN-R1 fixed and commit checkpoint
 
 The dialog now receives original assignment IDs. Inactive manager checkboxes permit undo for original warehouses while blocking new ones; originally assigned inactive warehouses can also be restored locally. Tracked real-dialog regression confirms uncheck/recheck and a new warehouse remaining disabled. FE 4/4 tests pass; changed-source lint passes. BE remains 27/27 focused tests passed. Full FE typecheck still has unrelated existing errors; live UI and SQL race acceptance pending. No deployed DB commands or migration. User authorized commit, not push. This is implementer self-verification.
+
+## 2026-11-30 — STOCK-LOCATION-UI: layout and location labels
+
+Role: implementer + focused self-review. State: READY_FOR_CODEX_REVIEW.
+
+Scope: user requested fixing the misaligned source-allocation form together with opening-stock location names and a circled information icon on the create outbound form. Existing detail titles/buttons remain unchanged. No category zoning or exception approval feature is implemented.
+
+- FE: source/quantity labels and controls share grid rows on desktop; remove action sits on the control row, helper/error text below. Mobile stacks controls with 44px height. Info icon opens an existing Popover with the requested Vietnamese guidance; no new dependency.
+- BE: opening-stock labels and cross-dock suggestion SourcePath include code + name, falling back to code when blank/equal; system-default slots remain hidden in suggestion paths. Opening-stock search also matches zone/rack/slot names. Response shape, IDs, capacity calculation, allocation algorithm and write commands are unchanged.
+- Verification: 104/104 BE focused tests passed (OpeningStockImportTests, CrossDockLocationDisplayTests, OutboundSecondPassReadTests); FE stock-issue-format tests 3/3 passed; changed-source ESLint passed; source + regenerated Next route types passed with a temporary tsconfig excluding preexisting tmp/outputs QA sources. Full checkout tsc still fails on old QA files; it is not reported as a full green typecheck.
+- Build limitation: existing API/tmp generated copies cause MSB3030 under ordinary test build. Verification used --no-restore -p:DefaultItemExcludesInProjectFolder=**/tmp/** to exclude old temporary build artifacts, without editing project settings or deleting files.
+- Browser: rendered actual components via a local Vite harness with mocked source data, not authenticated deployment E2E. At 1280px the three controls share the same top and 36px height, including when both field errors are shown. At 360px no page overflow, controls are 44px, and information Popover stays within viewport and opens on touch. No application write requests or db71143 connection/migration.
+- GitNexus: pre-edit FE components and BE handler classes LOW. Final aggregate FE MEDIUM (also includes preexisting AGENTS/CLAUDE changes), BE HIGH with read-permission dependencies listed. Direct diff review found only display/search/test changes; aggregate severity is recorded rather than treated as proof of a business regression or safety guarantee.
+- Browser harness and test log: workspace outputs/stock-location-ui-20261130. No commit/push/deploy. Preserve preexisting working changes.
+
+## 2026-11-30 — TRANSFER-FORM-LOCATION-UI
+
+Role: implementer + focused self-review. State: READY_FOR_CODEX_REVIEW.
+
+- Root cause: long source-column heading combined with a forced 44px information trigger and center alignment. Header now top-aligns every column; optional text is a separate secondary line. Information trigger stays compact on desktop and retains a 44x44 mobile hit area.
+- Labels: Vị trí lấy hàng / Vị trí cất hàng, also used in mobile labels, accessible names, clear actions and warehouse-map titles. Header tooltips identify the source/destination warehouses without abbreviating LH. Existing FEFO/FIFO allocation explanation is retained with updated wording.
+- Scope: 4 transfer form components only; no BE/DTO, permission/capability, warehouse visibility, reservation/allocation or submission changes. Earlier stock-location changes and preexisting instructions edits remain intact.
+- GitNexus upstream impact: all four components LOW; TransferFormPage and its line components are the direct scope.
+- Validation: changed-file ESLint passed; FE source + generated route typecheck passed with the previously documented QA-excluding config; 7/7 focused transfer utility tests passed. Chrome actual-component harness: header tops equal at 1280px and 1440px; source/destination tooltips show correct text on keyboard focus and pointer hover; 390px mobile has no horizontal overflow, full labels and 44x44 help button. Harness uses inert/mock data, not authenticated deployment E2E. No DB commands, commit, push or deploy.
+
+## 2026-11-30 — STOCK-LOCATION-UI / TRANSFER-FORM-LOCATION-UI: final scoped review
+
+Role: implementer self-review, not an independent reviewer. State: APPROVED_FINAL for this scoped change, not deployment/E2E acceptance.
+
+No new actionable Blocker/High/Medium found in the modified production code and its direct consumers. Reviewed labels versus IDs, cross-dock path consumer normalization, source picker row indexes and clear behavior, warehouse capability visibility, desktop header/field alignment, mobile stacking and existing TooltipProvider. Submission, allocations, reservations and permission guards remain unchanged. Added coverage for opening-stock search by rack name and named physical slots while asserting unchanged allocation identity/quantity. BE rerun: 105/105 passed on isolated fixture providers. FE rerun: changed-source lint and 10/10 focused tests passed. Source/route typecheck and mock-browser verification from implementation remain applicable; full checkout QA-artifact and deployed E2E limitations remain as recorded above.
+
+User authorized local commits in BE/FE. No push, PR, merge, deployment or shared database mutation is authorized by this checkpoint. Preexisting instruction edits, QA folders and unrelated BE review entry must remain uncommitted.
+
+## 2026-11-30 — OPENING-STOCK-ADD-LINE-LAYOUT
+
+Role: implementer + browser investigation. State: READY_FOR_CODEX_REVIEW.
+
+Reproduced the reported create-form freeze using the actual OpeningStockDirectory with an isolated mock fixture. After selecting a product/location and adding the first local draft line, product/location/quantity elements still existed and were enabled, but getClientRects() was empty and dimensions were zero. Their containing FieldGroup grids collapsed to padding height. Toggling layout restored them; setting container-type:normal restored all groups. The shared FieldGroup supplies named inline-size containment, while this form already uses explicit sm:grid-cols breakpoints and does not require size container queries.
+
+Scoped fix: disable size containment on the four FieldGroups in this create/edit dialog only. Keep shared primitive, form values, IDs, draft accumulation, validation, API writes and submission guards unchanged. No shared CSS or business logic refactor.
+
+Browser recheck after source fix: first add retained visible enabled product/location/quantity fields; selecting the next product/location worked; duplicate scope remained rejected with current input retained; adding a second distinct eligibility line worked without losing the first; mock save received two rows and closed normally. At 390px the dialog fits viewport and field groups/controls retain nonzero dimensions. Changed-source ESLint and source/route typecheck passed. Browser tests used a mock callback, no database or deployed-server writes. GitNexus upstream scope LOW, caller OpeningStocksPage. No new commit/push/deployment in this follow-up.
