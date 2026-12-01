@@ -81,21 +81,23 @@ export const inboundService = {
     axiosClient
       .get<ApiResponse<string>>(API_ENDPOINTS.goodsReceipts.nextCode)
       .then((response) => response.data),
-  getReceivingTasks: (params: ReceivingTaskQuery) =>
+  getReceivingTasks: (params: ReceivingTaskQuery, signal?: AbortSignal) =>
     axiosClient
       .get<
         ApiResponse<ReceivingTaskListResponse>
-      >(API_ENDPOINTS.goodsReceipts.receivingTasks, { params })
+      >(API_ENDPOINTS.goodsReceipts.receivingTasks, { params, signal })
       .then((response) => response.data),
-  getReceipts: (params: InboundListQuery) =>
-    axiosClient
-      .get<ApiResponse<GoodsReceiptListResponse>>(API_ENDPOINTS.goodsReceipts.list, { params })
-      .then((response) => response.data),
-  getPutawayTasks: (params: PutawayTaskQuery) =>
+  getReceipts: (params: InboundListQuery, signal?: AbortSignal) =>
     axiosClient
       .get<
         ApiResponse<GoodsReceiptListResponse>
-      >(API_ENDPOINTS.goodsReceipts.putawayTasks, { params })
+      >(API_ENDPOINTS.goodsReceipts.list, { params, signal })
+      .then((response) => response.data),
+  getPutawayTasks: (params: PutawayTaskQuery, signal?: AbortSignal) =>
+    axiosClient
+      .get<
+        ApiResponse<GoodsReceiptListResponse>
+      >(API_ENDPOINTS.goodsReceipts.putawayTasks, { params, signal })
       .then((response) => response.data),
   getAssignableStaff: (warehouseId: string) =>
     axiosClient
@@ -193,11 +195,11 @@ export const inboundService = {
     axiosClient
       .get<ApiResponse<PutAwayHeldSlot[]>>(API_ENDPOINTS.goodsReceipts.putawayHeldSlots(receiptId))
       .then((response) => response.data),
-  getPutawayDeviationReport: (params: PutAwayDeviationReportQuery) =>
+  getPutawayDeviationReport: (params: PutAwayDeviationReportQuery, signal?: AbortSignal) =>
     axiosClient
       .get<
         ApiResponse<PutAwayDeviationReport>
-      >(API_ENDPOINTS.goodsReceipts.putawayDeviationReport, { params })
+      >(API_ENDPOINTS.goodsReceipts.putawayDeviationReport, { params, signal })
       .then((response) => response.data),
   cancelPutawayTask: (receiptId: string, request: CancelPutawayTaskRequest) =>
     axiosClient
