@@ -3328,6 +3328,7 @@ Reproduced the reported create-form freeze using the actual OpeningStockDirector
 Scoped fix: disable size containment on the four FieldGroups in this create/edit dialog only. Keep shared primitive, form values, IDs, draft accumulation, validation, API writes and submission guards unchanged. No shared CSS or business logic refactor.
 
 Browser recheck after source fix: first add retained visible enabled product/location/quantity fields; selecting the next product/location worked; duplicate scope remained rejected with current input retained; adding a second distinct eligibility line worked without losing the first; mock save received two rows and closed normally. At 390px the dialog fits viewport and field groups/controls retain nonzero dimensions. Changed-source ESLint and source/route typecheck passed. Browser tests used a mock callback, no database or deployed-server writes. GitNexus upstream scope LOW, caller OpeningStocksPage. No new commit/push/deployment in this follow-up.
+
 ## 2026-11-30 — ANOMALY-SOURCE-DOCUMENT
 
 Role: implementer; state: READY_FOR_CODEX_REVIEW. Self-verification only, no independent review.
@@ -3343,3 +3344,15 @@ Role: implementer self-verification; READY_FOR_CODEX_REVIEW. Unchanged product s
 ## 2026-11-30 — Long warehouse name in shared inventory selector
 
 Implementer self-verification; READY_FOR_CODEX_REVIEW. Scoped InventoryWarehouseFilter presentation fix: native select retained, selected label rendered in an aria-hidden/pointer-events-none truncation layer with space reserved for chevron and full title. Options retain visible native text. Existing filter regression 1/1, scoped ESLint, typecheck and diff check passed (exit 0). Actual local browser desktop/mobile visual checks used a DOM-only long-label stress case, not seeded data; ellipsis visible, 6px icon clearance, no 390px horizontal overflow. Selection/title/display synchronization verified. Keyboard selection automation inconclusive; native control preserved. GitNexus cached impact HIGH, direct source consumers inspected; shared primitive/toolbar unchanged. No BE/data/remote changes. Evidence in workspace task progress.md and warehouse-long-name-desktop.png.
+
+## 2026-12-01 — INBOUND-WAREHOUSE-FILTER
+
+Role: Codex implementer and self-verification (not independent review). State: READY_FOR_CODEX_REVIEW.
+
+Implemented warehouse filtering across all four inbound list tabs for Tenant Owner and assigned-warehouse Manager scope. Uses existing /auth/me accessibleWarehouses without granting Warehouse.View or adding endpoints. URL carries warehouseId across tabs/history; scoped query keys, abort signals, no cross-scope placeholder, reset pagination/bulk selection/preview, disabled exports until valid scope, explicit loading/error/no-assignment/invalid-URL states. Existing receiving/OCR dialogs retain their document context. Put-away deviation report uses the same selected warehouse. Backend change is limited to moving warehouse predicates before summary aggregation in GetInboundRequestsAsync and GetReceivingTasksAsync; no write workflow, migration, permission policy or DB configuration changes.
+
+Validation: FE focused regression 91/91 (21 files), including 17 new warehouse-filter checks; BE 61/61 focused list/order/deletion checks, including six new warehouse summary/scope cases, isolated EF InMemory fixtures that print their effective target before seed. FE changed-source lint and isolated production build evidence in workspace outputs/inbound-warehouse-\*-20261201.log. Chrome DevTools checked actual page components with an axios mock adapter at desktop/390px, cross-tab warehouse preservation, fixed single-manager scope, revoked scope, error state and CSS zoom. No live deploy E2E, shared DB operations, independent review, commit, push or PR claimed. GitNexus aggregate FE HIGH / BE LOW; per-symbol HIGH areas reviewed explicitly, shared useMeQuery was not changed after CRITICAL upstream impact was observed. Preserve pre-existing local notes/instructions when staging.
+
+Canonical implementation dossier: ../outputs/ket-qua-bo-loc-kho-nhap-hang-20261201.md.
+
+Follow-up before commit: receiving/put-away toolbars now order search, warehouse, assignment, sort and date before actions. The two-file ESLint check and 17/17 warehouse-filter integration tests passed after this layout-only change. The earlier 91-test FE regression, 61-test BE run and production build remain the recorded broader verification; they were not rerun for this DOM-order-only follow-up.

@@ -60,6 +60,7 @@ interface InboundRequestDirectoryProps {
   readonly onCreatedToChange: (value: string) => void
   readonly onPageChange: (page: number) => void
   readonly onPageSizeChange: (pageSize: number) => void
+  readonly warehouseFilter?: ReactNode
   readonly exportAction?: ReactNode
   readonly onRetry: () => void
   readonly onDelete: (item: InboundRequestSummary) => void
@@ -112,6 +113,7 @@ export function InboundRequestDirectory({
   onPageSizeChange,
   onRetry,
   exportAction,
+  warehouseFilter,
   onDelete,
   onSubmit,
   onApprove,
@@ -187,6 +189,7 @@ export function InboundRequestDirectory({
               </div>
             </div>
             <InboundRequestFilters
+              warehouseFilter={warehouseFilter}
               exportAction={exportAction}
               searchText={searchText}
               status={status}

@@ -26,6 +26,7 @@ interface InboundRequestFiltersProps {
   readonly onStatusChange: (value: InboundRequestStatus | '') => void
   readonly onCreatedFromChange: (value: string) => void
   readonly onCreatedToChange: (value: string) => void
+  readonly warehouseFilter?: ReactNode
   readonly exportAction?: ReactNode
   readonly onRetry: () => void
 }
@@ -44,6 +45,7 @@ export function InboundRequestFilters({
   onCreatedToChange,
   onRetry,
   exportAction,
+  warehouseFilter,
 }: InboundRequestFiltersProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -59,6 +61,7 @@ export function InboundRequestFilters({
         />
       </InputGroup>
 
+      {warehouseFilter}
       <NativeSelect
         aria-label="Lọc theo trạng thái"
         className="min-w-36"

@@ -255,6 +255,7 @@ export interface PutAwayDeviationReport {
 }
 
 export interface PutAwayDeviationReportQuery {
+  warehouseId?: string
   from: string
   to: string
 }
