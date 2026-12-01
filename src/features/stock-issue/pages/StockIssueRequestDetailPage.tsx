@@ -12,6 +12,7 @@ import {
 import { StockIssueRequestDetail } from '../components/StockIssueRequestDetailPage'
 import { StockIssueWorkflowDialogs } from '../components/StockIssueWorkflow'
 import { useStockIssueRequestQuery } from '../hooks/use-stock-issue-requests'
+import { useStockIssueRealtime } from '../hooks/use-stock-issue-realtime'
 import { useStockIssueWorkflow } from '../hooks/use-stock-issue-workflow'
 import { CrossDockSection } from '../components/CrossDockPanel'
 import {
@@ -28,6 +29,7 @@ export default function StockIssueRequestDetailPage({
   readonly stockIssueRequestId: string
 }) {
   const detailQuery = useStockIssueRequestQuery(stockIssueRequestId)
+  useStockIssueRealtime(stockIssueRequestId, true, detailQuery.data?.warehouseId)
   const order = detailQuery.data
   const actions = useStockIssueEditingActions(stockIssueRequestId)
   const withdraw = useWithdrawStockIssue(order)
@@ -37,7 +39,7 @@ export default function StockIssueRequestDetailPage({
   )
 
   if (detailQuery.isLoading) return <OperationalLoadingState rows={8} />
-  if (detailQuery.isError || !order)
+  if (!order || (detailQuery.isError && [401, 403, 404].includes(detailQuery.error.statusCode)))
     return (
       <OperationalErrorState
         title="Không thể tải chi tiết yêu cầu xuất kho"
@@ -47,6 +49,12 @@ export default function StockIssueRequestDetailPage({
 
   return (
     <div className="min-w-0 shrink-0 pb-3">
+      {detailQuery.isError && (
+        <p role="alert" className="text-destructive mb-3">
+          Chưa tải lại được phiếu. Dữ liệu đang nhập được giữ nguyên; tải lại trước khi thao tác
+          tiếp.
+        </p>
+      )}
       <StockIssueRequestDetail
         canEdit={actions.data?.allowedActions.includes('Update') ?? false}
         editingActions={
