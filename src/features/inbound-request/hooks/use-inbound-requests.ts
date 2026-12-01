@@ -47,13 +47,19 @@ interface ReconcileInboundRequestVariables {
   expectedVersion: string
 }
 
-export function useInboundRequestsQuery(params: InboundRequestListQuery, enabled = true) {
+export function useInboundRequestsQuery(
+  params: InboundRequestListQuery,
+  enabled = true,
+  scopeKey?: string
+) {
   return useQuery<InboundRequestListResponse, ApiErrorResponse>({
-    queryKey: queryKeys.inboundRequests.list(params),
-    queryFn: () =>
-      inboundRequestService.getInboundRequests(params).then((response) => response.data),
-    placeholderData: (previousData) => previousData,
+    queryKey: scopeKey
+      ? [...queryKeys.inboundRequests.list(params), scopeKey]
+      : queryKeys.inboundRequests.list(params),
+    queryFn: ({ signal }) =>
+      inboundRequestService.getInboundRequests(params, signal).then((response) => response.data),
     enabled,
+    placeholderData: scopeKey ? undefined : (previousData) => previousData,
   })
 }
 

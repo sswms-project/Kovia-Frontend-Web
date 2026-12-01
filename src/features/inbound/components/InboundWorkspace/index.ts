@@ -1,6 +1,7 @@
 export { InboundPageHeader } from './InboundPageHeader'
 export { InboundStatusBadge } from './InboundStatusBadge'
 export { InboundTabs } from './InboundTabs'
+export { InboundWarehouseFilter } from './InboundWarehouseFilter'
 export { InboundMasterDetail, INBOUND_DETAIL_STORAGE_KEY } from './InboundMasterDetail'
 export { InboundGoodsPreview } from './InboundGoodsPreview'
 export { InboundStageGoodsPreview } from './InboundStageGoodsPreview'

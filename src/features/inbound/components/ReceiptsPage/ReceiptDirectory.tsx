@@ -66,6 +66,7 @@ interface ReceiptDirectoryProps {
   readonly onCreatedToChange: (value: string) => void
   readonly onPageChange: (page: number) => void
   readonly onPageSizeChange: (pageSize: number) => void
+  readonly warehouseFilter?: ReactNode
   readonly exportAction?: ReactNode
   readonly onRetry: () => void
   readonly onApprove: (item: GoodsReceiptSummary) => void
@@ -98,6 +99,7 @@ export function ReceiptDirectory({
   onPageSizeChange,
   onRetry,
   exportAction,
+  warehouseFilter,
   onApprove,
 }: ReceiptDirectoryProps) {
   return (
@@ -141,6 +143,7 @@ export function ReceiptDirectory({
               onCreatedToChange(to)
             }}
           />
+          {warehouseFilter}
           {previewAction}
           {exportAction}
           <Tooltip>

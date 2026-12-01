@@ -32,10 +32,11 @@ export const inboundRequestService = {
     axiosClient
       .put<ApiResponse<unknown>>(API_ENDPOINTS.inboundRequests.updateCode(id), request)
       .then((response) => response.data),
-  getInboundRequests: (params: InboundRequestListQuery) =>
+  getInboundRequests: (params: InboundRequestListQuery, signal?: AbortSignal) =>
     axiosClient
       .get<ApiResponse<InboundRequestListResponse>>(API_ENDPOINTS.inboundRequests.list, {
         params,
+        signal,
       })
       .then((response) => response.data),
   getInboundRequest: (inboundRequestId: string) =>

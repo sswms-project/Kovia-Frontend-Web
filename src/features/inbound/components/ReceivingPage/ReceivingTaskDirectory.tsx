@@ -64,6 +64,7 @@ interface ReceivingTaskDirectoryProps {
   readonly onPageSizeChange: (pageSize: number) => void
   readonly onReceive: (task: ReceivingTask) => void
   readonly onImportDocument: (task: ReceivingTask) => void
+  readonly warehouseFilter?: ReactNode
   readonly exportAction?: ReactNode
   readonly onRetry: () => void
   readonly currentUserId: string | null
@@ -101,6 +102,7 @@ export function ReceivingTaskDirectory({
   onImportDocument,
   onRetry,
   exportAction,
+  warehouseFilter,
   currentUserId,
   canAssign,
   assignmentFilter,
@@ -167,6 +169,18 @@ export function ReceivingTaskDirectory({
           <h2 className="text-sm font-semibold">Đơn chờ nhận hàng</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <InputGroup className="min-w-0 flex-1 basis-full sm:w-72 sm:basis-auto">
+            <InputGroupAddon>
+              <Search aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              aria-label="Tìm đơn chờ nhận"
+              placeholder="Tìm mã yêu cầu, nhà cung cấp…"
+              value={searchText}
+              onChange={(event) => onSearchChange(event.target.value)}
+            />
+          </InputGroup>
+          {warehouseFilter}
           {canAssign && (
             <ToggleGroup
               type="single"
@@ -193,17 +207,6 @@ export function ReceivingTaskDirectory({
               onCreatedToChange(to)
             }}
           />
-          <InputGroup className="min-w-0 flex-1 basis-full sm:w-72 sm:basis-auto">
-            <InputGroupAddon>
-              <Search aria-hidden="true" />
-            </InputGroupAddon>
-            <InputGroupInput
-              aria-label="Tìm đơn chờ nhận"
-              placeholder="Tìm mã yêu cầu, nhà cung cấp…"
-              value={searchText}
-              onChange={(event) => onSearchChange(event.target.value)}
-            />
-          </InputGroup>
           {previewAction}
           {exportAction}
           <Tooltip>

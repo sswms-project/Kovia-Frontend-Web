@@ -70,6 +70,7 @@ interface PutawayDirectoryProps {
   readonly onCreatedToChange: (value: string) => void
   readonly onPageChange: (page: number) => void
   readonly onPageSizeChange: (pageSize: number) => void
+  readonly warehouseFilter?: ReactNode
   readonly exportAction?: ReactNode
   readonly onRetry: () => void
   readonly currentUserId: string | null
@@ -106,6 +107,7 @@ export function PutawayDirectory({
   onPageSizeChange,
   onRetry,
   exportAction,
+  warehouseFilter,
   currentUserId,
   canAssign,
   assignmentFilter,
@@ -164,7 +166,19 @@ export function PutawayDirectory({
         <div>
           <h2 className="text-sm font-semibold">Phiếu chờ cất hàng</h2>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <InputGroup className="min-w-0 flex-1 basis-full sm:w-72 sm:basis-auto">
+            <InputGroupAddon>
+              <Search aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              aria-label="Tìm phiếu chờ cất"
+              placeholder="Tìm mã phiếu, mã yêu cầu…"
+              value={searchText}
+              onChange={(event) => onSearchChange(event.target.value)}
+            />
+          </InputGroup>
+          {warehouseFilter}
           {canAssign && (
             <ToggleGroup
               type="single"
@@ -191,17 +205,6 @@ export function PutawayDirectory({
               onCreatedToChange(to)
             }}
           />
-          <InputGroup className="min-w-0 flex-1 basis-full sm:w-72 sm:basis-auto">
-            <InputGroupAddon>
-              <Search aria-hidden="true" />
-            </InputGroupAddon>
-            <InputGroupInput
-              aria-label="Tìm phiếu chờ cất"
-              placeholder="Tìm mã phiếu, mã yêu cầu…"
-              value={searchText}
-              onChange={(event) => onSearchChange(event.target.value)}
-            />
-          </InputGroup>
           {previewAction}
           {exportAction}
           <Tooltip>
