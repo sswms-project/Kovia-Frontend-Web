@@ -32,6 +32,7 @@ import {
   useStockRecipientOptionsQuery,
 } from '../hooks/use-stock-issue-requests'
 import { useStockIssueWorkflow } from '../hooks/use-stock-issue-workflow'
+import { useStockIssueRealtime } from '../hooks/use-stock-issue-realtime'
 import type { StockIssueRequestStatus } from '../types/stock-issue.types'
 import type { StockIssueListInitialFilters } from '../utils/stock-issue-list-filters'
 
@@ -44,6 +45,7 @@ export default function StockIssueRequestPage({ initialFilters = {} }: StockIssu
   const [searchText, setSearchText] = useState('')
   const [status, setStatus] = useState<StockIssueRequestStatus | ''>(initialFilters.status ?? '')
   const [warehouseId, setWarehouseId] = useState(initialFilters.warehouseId ?? '')
+  useStockIssueRealtime(null, true, warehouseId || null)
   // Dispatch-date range has no control of its own on this page: it comes only from a link and can be removed.
   const [dispatchedRange, setDispatchedRange] = useState(
     initialFilters.dispatchedFrom && initialFilters.dispatchedTo

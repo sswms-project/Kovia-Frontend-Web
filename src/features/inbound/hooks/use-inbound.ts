@@ -89,27 +89,43 @@ interface ReconcilePutawayCancellationVariables {
   request: ReconcilePutawayCancellationRequest
 }
 
-export function useReceivingTasksQuery(params: ReceivingTaskQuery) {
+export function useReceivingTasksQuery(
+  params: ReceivingTaskQuery,
+  enabled = true,
+  scopeKey?: string
+) {
   return useQuery<ReceivingTaskListResponse, ApiErrorResponse>({
-    queryKey: queryKeys.goodsReceipts.receivingTasks(params),
-    queryFn: () => inboundService.getReceivingTasks(params).then((response) => response.data),
-    placeholderData: (previousData) => previousData,
+    queryKey: scopeKey
+      ? [...queryKeys.goodsReceipts.receivingTasks(params), scopeKey]
+      : queryKeys.goodsReceipts.receivingTasks(params),
+    queryFn: ({ signal }) =>
+      inboundService.getReceivingTasks(params, signal).then((response) => response.data),
+    enabled,
+    placeholderData: scopeKey ? undefined : (previousData) => previousData,
   })
 }
 
-export function useGoodsReceiptsQuery(params: InboundListQuery) {
+export function useGoodsReceiptsQuery(params: InboundListQuery, enabled = true, scopeKey?: string) {
   return useQuery<GoodsReceiptListResponse, ApiErrorResponse>({
-    queryKey: queryKeys.goodsReceipts.list(params),
-    queryFn: () => inboundService.getReceipts(params).then((response) => response.data),
-    placeholderData: (previousData) => previousData,
+    queryKey: scopeKey
+      ? [...queryKeys.goodsReceipts.list(params), scopeKey]
+      : queryKeys.goodsReceipts.list(params),
+    queryFn: ({ signal }) =>
+      inboundService.getReceipts(params, signal).then((response) => response.data),
+    enabled,
+    placeholderData: scopeKey ? undefined : (previousData) => previousData,
   })
 }
 
-export function usePutawayTasksQuery(params: PutawayTaskQuery) {
+export function usePutawayTasksQuery(params: PutawayTaskQuery, enabled = true, scopeKey?: string) {
   return useQuery<GoodsReceiptListResponse, ApiErrorResponse>({
-    queryKey: queryKeys.goodsReceipts.putawayTasks(params),
-    queryFn: () => inboundService.getPutawayTasks(params).then((response) => response.data),
-    placeholderData: (previousData) => previousData,
+    queryKey: scopeKey
+      ? [...queryKeys.goodsReceipts.putawayTasks(params), scopeKey]
+      : queryKeys.goodsReceipts.putawayTasks(params),
+    queryFn: ({ signal }) =>
+      inboundService.getPutawayTasks(params, signal).then((response) => response.data),
+    enabled,
+    placeholderData: scopeKey ? undefined : (previousData) => previousData,
   })
 }
 
@@ -155,12 +171,13 @@ export function useUploadPutawayEvidenceMutation() {
 
 export function usePutawayDeviationReportQuery(
   params: PutAwayDeviationReportQuery,
-  enabled: boolean
+  enabled: boolean,
+  scopeKey?: string
 ) {
   return useQuery<PutAwayDeviationReport, ApiErrorResponse>({
-    queryKey: queryKeys.goodsReceipts.putawayDeviationReport(params),
-    queryFn: () =>
-      inboundService.getPutawayDeviationReport(params).then((response) => response.data),
+    queryKey: [...queryKeys.goodsReceipts.putawayDeviationReport(params), scopeKey],
+    queryFn: ({ signal }) =>
+      inboundService.getPutawayDeviationReport(params, signal).then((response) => response.data),
     enabled,
   })
 }

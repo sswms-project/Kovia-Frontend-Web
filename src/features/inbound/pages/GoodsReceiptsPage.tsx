@@ -1,5 +1,7 @@
 'use client'
 
+import { useInboundWarehouseFilter } from '@/features/inbound/hooks/use-inbound-warehouse-filter'
+
 import { OrderType } from '@/types/api'
 import { Button } from '@/components/ui/button'
 
@@ -35,6 +37,7 @@ import {
 import { OperationalCountTile } from '@/components/operations/OperationalCountTile'
 import {
   InboundPageHeader,
+  InboundWarehouseFilter,
   InboundMasterDetail,
   InboundStageGoodsPreview,
 } from '../components/InboundWorkspace'
@@ -61,11 +64,18 @@ export default function GoodsReceiptsPage() {
   const [pageSize, setPageSize] = useState(10)
   const [approvalTarget, setApprovalTarget] = useState<GoodsReceiptSummary | null>(null)
   const meQuery = useMeQuery()
+  const warehouseFilter = useInboundWarehouseFilter(meQuery)
   const approveMutation = useApproveGoodsReceiptMutation()
   const approvalDetailQuery = useGoodsReceiptQuery(approvalTarget?.id ?? '')
   const allowedActionsQuery = useInboundAllowedActionsQuery(approvalTarget?.id ?? '')
   const debouncedSearchText = useDebouncedValue(searchText, 350)
+  const [warehouseContext, setWarehouseContext] = useState(warehouseFilter.contextKey)
+  if (warehouseContext !== warehouseFilter.contextKey) {
+    setWarehouseContext(warehouseFilter.contextKey)
+    setPage(1)
+  }
   const exportFilters = {
+    ...(warehouseFilter.warehouseId ? { warehouseId: warehouseFilter.warehouseId } : {}),
     sortDirection,
     pageNumber: page,
     pageSize,
@@ -74,18 +84,28 @@ export default function GoodsReceiptsPage() {
     ...(createdFrom ? { dateFrom: toOperationalDateTimeStart(createdFrom) } : {}),
     ...(createdTo ? { dateTo: toOperationalDateTimeEnd(createdTo) } : {}),
   }
-  const query = useGoodsReceiptsQuery(exportFilters)
+  const query = useGoodsReceiptsQuery(
+    exportFilters,
+    warehouseFilter.ready,
+    warehouseFilter.scopeKey
+  )
+  const listData = warehouseFilter.ready && !query.isError ? query.data : undefined
+  function retryList() {
+    if (warehouseFilter.ready) void query.refetch()
+    else warehouseFilter.onRetry()
+  }
   const preview = useInboundGoodsSelection(
     'receipt',
-    JSON.stringify([exportFilters, searchText]),
-    (query.data?.items ?? []).map((item) => item.id),
+    JSON.stringify([warehouseFilter.contextKey, exportFilters, searchText]),
+    (listData?.items ?? []).map((item) => item.id),
     !query.isError &&
+      warehouseFilter.ready &&
       !query.isPlaceholderData &&
       searchText.trim() === debouncedSearchText.trim() &&
       Boolean(meQuery.data?.permissions.includes(P.GOODS_RECEIPTS_VIEW))
   )
   const previewItem = preview.id
-    ? query.data?.items.find((item) => item.id === preview.id)
+    ? listData?.items.find((item) => item.id === preview.id)
     : undefined
   const previewQuery = useGoodsReceiptQuery(
     preview.expanded && previewItem && meQuery.data?.permissions.includes(P.GOODS_RECEIPTS_VIEW)
@@ -140,10 +160,10 @@ export default function GoodsReceiptsPage() {
     filters: exportFilters,
     permissions: meQuery.data?.permissions ?? [],
     viewPermission: P.GOODS_RECEIPTS_VIEW,
-    totalCount: query.data?.totalCount ?? 0,
+    totalCount: listData?.totalCount ?? 0,
     isFetching: query.isFetching,
     isError: query.isError,
-    blocked: searchText !== debouncedSearchText,
+    blocked: !warehouseFilter.ready || searchText !== debouncedSearchText,
   })
   return (
     <>
@@ -158,9 +178,9 @@ export default function GoodsReceiptsPage() {
             icon={ClipboardList}
             tone="default"
             label="Phiếu phù hợp"
-            value={query.data?.totalCount ?? 0}
-            isLoading={query.isFetching}
-            isError={query.isError}
+            value={listData?.totalCount ?? 0}
+            isLoading={warehouseFilter.isLoading || query.isFetching}
+            isError={warehouseFilter.isError || warehouseFilter.invalid || query.isError}
           />
         </div>
         <InboundMasterDetail
@@ -183,6 +203,7 @@ export default function GoodsReceiptsPage() {
           }
         >
           <ReceiptDirectory
+            warehouseFilter={<InboundWarehouseFilter filter={warehouseFilter} />}
             previewId={preview.id}
             onPreview={(item, open) => preview.select(item.id, open)}
             previewAction={
@@ -201,8 +222,8 @@ export default function GoodsReceiptsPage() {
             exportAction={
               listExport.canExport ? <ExcelExportButton {...listExport.buttonProps} /> : undefined
             }
-            items={query.data?.items ?? []}
-            totalCount={query.data?.totalCount ?? 0}
+            items={listData?.items ?? []}
+            totalCount={listData?.totalCount ?? 0}
             page={page}
             pageSize={pageSize}
             searchText={searchText}
@@ -214,9 +235,9 @@ export default function GoodsReceiptsPage() {
               setSortDirection(value)
               setPage(1)
             }}
-            isLoading={query.isFetching}
-            isFetching={query.isFetching}
-            isError={query.isError}
+            isLoading={warehouseFilter.isLoading || query.isFetching}
+            isFetching={warehouseFilter.isLoading || query.isFetching}
+            isError={warehouseFilter.isError || warehouseFilter.invalid || query.isError}
             canApprove={meQuery.data?.permissions.includes(P.GOODS_RECEIPTS_APPROVE) ?? false}
             isApproving={approveMutation.isPending}
             onSearchChange={(value) => {
@@ -240,7 +261,7 @@ export default function GoodsReceiptsPage() {
               setPageSize(value)
               setPage(1)
             }}
-            onRetry={() => void query.refetch()}
+            onRetry={retryList}
             onApprove={setApprovalTarget}
           />
         </InboundMasterDetail>

@@ -28,6 +28,7 @@ export interface InventoryAnomaly {
   performedByName: string | null
   referenceType: string
   referenceId: string
+  sourceDocument?: { id: string; type: string; code: string } | null
   score: number
   percentile: number
   severity: AnomalySeverity

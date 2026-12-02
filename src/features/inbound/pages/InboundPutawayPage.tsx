@@ -1,5 +1,7 @@
 'use client'
 
+import { useInboundWarehouseFilter } from '@/features/inbound/hooks/use-inbound-warehouse-filter'
+
 import { OrderType } from '@/types/api'
 
 import { ExcelExportButton } from '@/components/operations/ExcelExportButton'
@@ -18,6 +20,7 @@ import {
 import { OperationalCountTile } from '@/components/operations/OperationalCountTile'
 import {
   InboundPageHeader,
+  InboundWarehouseFilter,
   InboundMasterDetail,
   InboundStageGoodsPreview,
 } from '../components/InboundWorkspace'
@@ -48,6 +51,7 @@ function toReportPeriod(days: PutawayReportRange): PutAwayDeviationReportQuery {
 
 export default function InboundPutawayPage() {
   const meQuery = useMeQuery()
+  const warehouseFilter = useInboundWarehouseFilter(meQuery)
   const { currentUserId, canAssign } = useWarehouseTaskAssignmentAccess()
   const [searchText, setSearchText] = useState('')
   const [createdFrom, setCreatedFrom] = useState('')
@@ -60,10 +64,20 @@ export default function InboundPutawayPage() {
   const [reportOpen, setReportOpen] = useState(false)
   const [reportRange, setReportRange] = useState<PutawayReportRange>(30)
   const [reportPeriod, setReportPeriod] = useState(() => toReportPeriod(30))
-  const reportQuery = usePutawayDeviationReportQuery(reportPeriod, reportOpen)
+  const reportQuery = usePutawayDeviationReportQuery(
+    { ...reportPeriod, warehouseId: warehouseFilter.warehouseId },
+    reportOpen && warehouseFilter.ready,
+    warehouseFilter.scopeKey
+  )
   const canViewReport = meQuery.data?.permissions.includes(P.GOODS_RECEIPTS_PLAN_PUTAWAY) ?? false
   const debouncedSearchText = useDebouncedValue(searchText, 350)
+  const [warehouseContext, setWarehouseContext] = useState(warehouseFilter.contextKey)
+  if (warehouseContext !== warehouseFilter.contextKey) {
+    setWarehouseContext(warehouseFilter.contextKey)
+    setPage(1)
+  }
   const exportFilters = {
+    ...(warehouseFilter.warehouseId ? { warehouseId: warehouseFilter.warehouseId } : {}),
     sortDirection,
     pageNumber: page,
     pageSize,
@@ -72,18 +86,24 @@ export default function InboundPutawayPage() {
     ...(createdTo ? { createdTo: toOperationalDateTimeEnd(createdTo) } : {}),
     ...(canAssign && assignmentFilter === 'unassigned' ? { unassigned: true } : {}),
   }
-  const query = usePutawayTasksQuery(exportFilters)
+  const query = usePutawayTasksQuery(exportFilters, warehouseFilter.ready, warehouseFilter.scopeKey)
+  const listData = warehouseFilter.ready && !query.isError ? query.data : undefined
+  function retryList() {
+    if (warehouseFilter.ready) void query.refetch()
+    else warehouseFilter.onRetry()
+  }
   const preview = useInboundGoodsSelection(
     'putaway',
-    JSON.stringify([exportFilters, searchText]),
-    (query.data?.items ?? []).map((item) => item.id),
+    JSON.stringify([warehouseFilter.contextKey, exportFilters, searchText]),
+    (listData?.items ?? []).map((item) => item.id),
     !query.isError &&
+      warehouseFilter.ready &&
       !query.isPlaceholderData &&
       searchText.trim() === debouncedSearchText.trim() &&
       Boolean(meQuery.data?.permissions.includes(P.GOODS_RECEIPTS_VIEW))
   )
   const previewItem = preview.id
-    ? query.data?.items.find((item) => item.id === preview.id)
+    ? listData?.items.find((item) => item.id === preview.id)
     : undefined
   const previewQuery = useGoodsReceiptQuery(
     preview.expanded && previewItem && meQuery.data?.permissions.includes(P.GOODS_RECEIPTS_VIEW)
@@ -112,10 +132,10 @@ export default function InboundPutawayPage() {
     filters: exportFilters,
     permissions: meQuery.data?.permissions ?? [],
     viewPermission: P.GOODS_RECEIPTS_VIEW,
-    totalCount: query.data?.totalCount ?? 0,
+    totalCount: listData?.totalCount ?? 0,
     isFetching: query.isFetching,
     isError: query.isError,
-    blocked: searchText !== debouncedSearchText,
+    blocked: !warehouseFilter.ready || searchText !== debouncedSearchText,
   })
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
@@ -130,15 +150,16 @@ export default function InboundPutawayPage() {
             icon={PackageCheck}
             tone="active"
             label="Phiếu chờ cất"
-            value={query.data?.totalCount ?? 0}
-            isLoading={query.isFetching}
-            isError={query.isError}
+            value={listData?.totalCount ?? 0}
+            isLoading={warehouseFilter.isLoading || query.isFetching}
+            isError={warehouseFilter.isError || warehouseFilter.invalid || query.isError}
           />
         </div>
         {canViewReport ? (
           <Button
             type="button"
             variant="outline"
+            disabled={!warehouseFilter.ready}
             onClick={() => {
               setReportPeriod(toReportPeriod(reportRange))
               setReportOpen(true)
@@ -169,6 +190,7 @@ export default function InboundPutawayPage() {
         }
       >
         <PutawayDirectory
+          warehouseFilter={<InboundWarehouseFilter filter={warehouseFilter} />}
           previewId={preview.id}
           onPreview={(item, open) => preview.select(item.id, open)}
           previewAction={
@@ -185,8 +207,8 @@ export default function InboundPutawayPage() {
           exportAction={
             listExport.canExport ? <ExcelExportButton {...listExport.buttonProps} /> : undefined
           }
-          items={query.data?.items ?? []}
-          totalCount={query.data?.totalCount ?? 0}
+          items={listData?.items ?? []}
+          totalCount={listData?.totalCount ?? 0}
           page={page}
           pageSize={pageSize}
           searchText={searchText}
@@ -197,9 +219,9 @@ export default function InboundPutawayPage() {
             setSortDirection(value)
             setPage(1)
           }}
-          isLoading={query.isFetching}
-          isFetching={query.isFetching}
-          isError={query.isError}
+          isLoading={warehouseFilter.isLoading || query.isFetching}
+          isFetching={warehouseFilter.isLoading || query.isFetching}
+          isError={warehouseFilter.isError || warehouseFilter.invalid || query.isError}
           onSearchChange={(value) => {
             setSearchText(value)
             setPage(1)
@@ -217,7 +239,7 @@ export default function InboundPutawayPage() {
             setPageSize(value)
             setPage(1)
           }}
-          onRetry={() => void query.refetch()}
+          onRetry={retryList}
           currentUserId={currentUserId}
           canAssign={canAssign}
           assignmentFilter={assignmentFilter}
@@ -231,15 +253,18 @@ export default function InboundPutawayPage() {
       <PutawayDeviationReportSheet
         open={reportOpen}
         rangeDays={reportRange}
-        report={reportQuery.data}
-        isLoading={reportQuery.isLoading}
-        isError={reportQuery.isError}
+        report={warehouseFilter.ready ? reportQuery.data : undefined}
+        isLoading={warehouseFilter.isLoading || (warehouseFilter.ready && reportQuery.isLoading)}
+        isError={(!warehouseFilter.ready && !warehouseFilter.isLoading) || reportQuery.isError}
         onOpenChange={setReportOpen}
         onRangeChange={(days) => {
           setReportRange(days)
           setReportPeriod(toReportPeriod(days))
         }}
-        onRetry={() => void reportQuery.refetch()}
+        onRetry={() => {
+          if (warehouseFilter.ready) void reportQuery.refetch()
+          else warehouseFilter.onRetry()
+        }}
       />
       <AssignWarehouseTaskDialog
         target={assignment.target}

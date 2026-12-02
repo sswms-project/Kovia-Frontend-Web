@@ -3266,3 +3266,116 @@ Role: Codex implementer/focused self-review. Release-review M1 fixed. User autho
 - Added2 regressions covering initial queryless Back/Forward and retained warehouse/search/status/pageSize/dateFrom. Both failed before fix and passed after. Existing explicit-filter typing test now expects a separate replacement for the snapshot, in addition to debounce replacement.
 - 29/29 targeted tests in6 files, scoped ESLint and diff-check passed. No full local build/typecheck rerun due C: about1GiB; CI/Vercel must verify before merging. No database commands, BE/shared component/schema or permission changes.
 - GitNexus did not resolve new hook; caller manually checked (LowStockAlertsPage). No zero-impact claim. Fix scoped to hook/tests/docs; preexisting AGENTS/CLAUDE/outputs edits excluded from commit.
+
+## 2026-11-30 — Owner warehouse assignment conflict recovery
+
+Implementer: Codex; self-verification, not independent approval. Source implementation complete; live browser/SQL race acceptance pending. Plan: ../outputs/ke-hoach-sua-phan-cong-kho-owner-20261130.md.
+
+GET now returns per-warehouse manager lists/conflict flags instead of blocking the entire tenant. Includes inactive nonterminated managers consistently with write rules. Legacy manager fields are populated only for exactly one occupant. PUT checks replacement only when adding a warehouse or promoting to manager; existing unrelated conflicts no longer prevent removal. Owner can remove-only assignments for an inactive manager, without changing role/status. Staff last-active-warehouse and concurrency/replacement guards retained. FE displays conflicts, errors, inactive managers, protects stale snapshots, and confirms removals. No migration or deployed database commands.
+
+Verification: 27/27 StaffWarehouseAssignmentTests pass (in-memory). Test fixture reuses roles by name to reflect production identity; no validation assertions weakened. Default build initially failed copying obsolete API/tmp content; verified using command-only -p:EnableDefaultContentItems=false, no project edits or cleanup. FE focused 3/3 component tests pass, changed-scope lint passes. Full FE typecheck has unrelated existing errors; see workspace outputs/staff-assignment-typecheck-20261130.log. Native/live UI and SQL concurrency not certified. No commit/push/deploy.
+
+## 2026-11-30 — Owner assignment self-review round 1
+
+Role: implementer self-review, not independent approval. State: APPROVED_FINAL for scoped source review (no Blocker/High identified); Medium UX finding OWNER-ASSIGN-R1 remains open. This does not certify live acceptance or SQL races.
+
+OWNER-ASSIGN-R1 Medium — StaffWarehouseAssignmentDialog.tsx:175 disables an inactive manager's warehouse checkbox based on its edited selected value. After an accidental uncheck the same originally assigned warehouse cannot be reselected, although restoring it is not a new assignment. Reproduced using actual Dialog + RHF + checkbox in ignored FE outputs/staff-assignment-review-20261130.test.tsx: expected undo fails because the button is disabled. Base disabling for inactive managers on the original assignedWarehouseIds, not the current selection; retain server removal-only checks and block truly new warehouses.
+
+Rerun: BE focused 27/27 pass; tracked FE tests 3/3 pass. Added review-only probe fails as expected and is not part of production source. Existing tracked tests mock the dialog and miss this interaction. Native/live browser, SQL race and full project green typecheck remain unverified. No source fix, commit, push, database commands or deployment in this review. Preexisting AGENTS/CLAUDE edits preserved.
+
+## 2026-11-30 — OWNER-ASSIGN-R1 fixed and commit checkpoint
+
+The dialog now receives original assignment IDs. Inactive manager checkboxes permit undo for original warehouses while blocking new ones; originally assigned inactive warehouses can also be restored locally. Tracked real-dialog regression confirms uncheck/recheck and a new warehouse remaining disabled. FE 4/4 tests pass; changed-source lint passes. BE remains 27/27 focused tests passed. Full FE typecheck still has unrelated existing errors; live UI and SQL race acceptance pending. No deployed DB commands or migration. User authorized commit, not push. This is implementer self-verification.
+
+## 2026-11-30 — STOCK-LOCATION-UI: layout and location labels
+
+Role: implementer + focused self-review. State: READY_FOR_CODEX_REVIEW.
+
+Scope: user requested fixing the misaligned source-allocation form together with opening-stock location names and a circled information icon on the create outbound form. Existing detail titles/buttons remain unchanged. No category zoning or exception approval feature is implemented.
+
+- FE: source/quantity labels and controls share grid rows on desktop; remove action sits on the control row, helper/error text below. Mobile stacks controls with 44px height. Info icon opens an existing Popover with the requested Vietnamese guidance; no new dependency.
+- BE: opening-stock labels and cross-dock suggestion SourcePath include code + name, falling back to code when blank/equal; system-default slots remain hidden in suggestion paths. Opening-stock search also matches zone/rack/slot names. Response shape, IDs, capacity calculation, allocation algorithm and write commands are unchanged.
+- Verification: 104/104 BE focused tests passed (OpeningStockImportTests, CrossDockLocationDisplayTests, OutboundSecondPassReadTests); FE stock-issue-format tests 3/3 passed; changed-source ESLint passed; source + regenerated Next route types passed with a temporary tsconfig excluding preexisting tmp/outputs QA sources. Full checkout tsc still fails on old QA files; it is not reported as a full green typecheck.
+- Build limitation: existing API/tmp generated copies cause MSB3030 under ordinary test build. Verification used --no-restore -p:DefaultItemExcludesInProjectFolder=**/tmp/** to exclude old temporary build artifacts, without editing project settings or deleting files.
+- Browser: rendered actual components via a local Vite harness with mocked source data, not authenticated deployment E2E. At 1280px the three controls share the same top and 36px height, including when both field errors are shown. At 360px no page overflow, controls are 44px, and information Popover stays within viewport and opens on touch. No application write requests or db71143 connection/migration.
+- GitNexus: pre-edit FE components and BE handler classes LOW. Final aggregate FE MEDIUM (also includes preexisting AGENTS/CLAUDE changes), BE HIGH with read-permission dependencies listed. Direct diff review found only display/search/test changes; aggregate severity is recorded rather than treated as proof of a business regression or safety guarantee.
+- Browser harness and test log: workspace outputs/stock-location-ui-20261130. No commit/push/deploy. Preserve preexisting working changes.
+
+## 2026-11-30 — TRANSFER-FORM-LOCATION-UI
+
+Role: implementer + focused self-review. State: READY_FOR_CODEX_REVIEW.
+
+- Root cause: long source-column heading combined with a forced 44px information trigger and center alignment. Header now top-aligns every column; optional text is a separate secondary line. Information trigger stays compact on desktop and retains a 44x44 mobile hit area.
+- Labels: Vị trí lấy hàng / Vị trí cất hàng, also used in mobile labels, accessible names, clear actions and warehouse-map titles. Header tooltips identify the source/destination warehouses without abbreviating LH. Existing FEFO/FIFO allocation explanation is retained with updated wording.
+- Scope: 4 transfer form components only; no BE/DTO, permission/capability, warehouse visibility, reservation/allocation or submission changes. Earlier stock-location changes and preexisting instructions edits remain intact.
+- GitNexus upstream impact: all four components LOW; TransferFormPage and its line components are the direct scope.
+- Validation: changed-file ESLint passed; FE source + generated route typecheck passed with the previously documented QA-excluding config; 7/7 focused transfer utility tests passed. Chrome actual-component harness: header tops equal at 1280px and 1440px; source/destination tooltips show correct text on keyboard focus and pointer hover; 390px mobile has no horizontal overflow, full labels and 44x44 help button. Harness uses inert/mock data, not authenticated deployment E2E. No DB commands, commit, push or deploy.
+
+## 2026-11-30 — STOCK-LOCATION-UI / TRANSFER-FORM-LOCATION-UI: final scoped review
+
+Role: implementer self-review, not an independent reviewer. State: APPROVED_FINAL for this scoped change, not deployment/E2E acceptance.
+
+No new actionable Blocker/High/Medium found in the modified production code and its direct consumers. Reviewed labels versus IDs, cross-dock path consumer normalization, source picker row indexes and clear behavior, warehouse capability visibility, desktop header/field alignment, mobile stacking and existing TooltipProvider. Submission, allocations, reservations and permission guards remain unchanged. Added coverage for opening-stock search by rack name and named physical slots while asserting unchanged allocation identity/quantity. BE rerun: 105/105 passed on isolated fixture providers. FE rerun: changed-source lint and 10/10 focused tests passed. Source/route typecheck and mock-browser verification from implementation remain applicable; full checkout QA-artifact and deployed E2E limitations remain as recorded above.
+
+User authorized local commits in BE/FE. No push, PR, merge, deployment or shared database mutation is authorized by this checkpoint. Preexisting instruction edits, QA folders and unrelated BE review entry must remain uncommitted.
+
+## 2026-11-30 — OPENING-STOCK-ADD-LINE-LAYOUT
+
+Role: implementer + browser investigation. State: READY_FOR_CODEX_REVIEW.
+
+Reproduced the reported create-form freeze using the actual OpeningStockDirectory with an isolated mock fixture. After selecting a product/location and adding the first local draft line, product/location/quantity elements still existed and were enabled, but getClientRects() was empty and dimensions were zero. Their containing FieldGroup grids collapsed to padding height. Toggling layout restored them; setting container-type:normal restored all groups. The shared FieldGroup supplies named inline-size containment, while this form already uses explicit sm:grid-cols breakpoints and does not require size container queries.
+
+Scoped fix: disable size containment on the four FieldGroups in this create/edit dialog only. Keep shared primitive, form values, IDs, draft accumulation, validation, API writes and submission guards unchanged. No shared CSS or business logic refactor.
+
+Browser recheck after source fix: first add retained visible enabled product/location/quantity fields; selecting the next product/location worked; duplicate scope remained rejected with current input retained; adding a second distinct eligibility line worked without losing the first; mock save received two rows and closed normally. At 390px the dialog fits viewport and field groups/controls retain nonzero dimensions. Changed-source ESLint and source/route typecheck passed. Browser tests used a mock callback, no database or deployed-server writes. GitNexus upstream scope LOW, caller OpeningStocksPage. No new commit/push/deployment in this follow-up.
+
+## 2026-11-30 — ANOMALY-SOURCE-DOCUMENT
+
+Role: implementer; state: READY_FOR_CODEX_REVIEW. Self-verification only, no independent review.
+
+Anomaly list/detail/review now return optional sourceDocument (parent ID/type/code). Batched lookups resolve receipt/issue/transfer/return lines and supported inventory documents, enforcing tenant and matching warehouse before exposing a target. FE opens the parent document in a new tab; unavailable/unsupported/simulated references retain their ID with an explicit no-link message. Existing endpoint permissions and warehouse access checks remain active. No AI scoring, migration, deployed data, commit, push or deployment changes.
+
+Validation: backend Application build exit 0; filtered InventoryAnomaly tests 23/23 exit 0 (EF InMemory, including list/detail/review metadata retention and foreign/missing/wrong-warehouse reference cases). FE targeted two-file tests 11/11 exit 0; typecheck exit 0; changed-source ESLint exit 0; diff checks exit 0. Existing package advisories/compiler warnings observed. No browser/live-backend or SQL-provider validation; no full-suite or production-build pass claimed. Canonical dossier: D:/LEARN/capstone/Kovia/outputs/workflow/tasks/anomaly-source-document/progress.md.
+
+## 2026-11-30 — ANOMALY-SOURCE-DOCUMENT pre-remote retest
+
+Role: implementer self-verification; READY_FOR_CODEX_REVIEW. Unchanged product source matched saved fingerprints. Repeated targeted BE tests 23/23 and FE tests 11/11 (exit 0). Browser against local task FE/API and explicitly authorized shared An Phat read data opened actual PN002157/LDT-0014 and XK005255/ONG-0042 parent documents in separate tabs; codes, warehouses and SKUs matched. Popup test confirmed draft note preserved and original page not reloaded. Unassigned-warehouse GET returned 403. Normal test login created a session; no existing session revoked, scan or review submission. Notification negotiate 405 is the local read-only preview guard limitation. Build/typecheck/scoped lint evidence reused for identical product source. No new in-scope finding; no commit/push/PR/deploy. Full details: workspace outputs/workflow/tasks/anomaly-source-document/progress.md.
+
+## 2026-11-30 — Long warehouse name in shared inventory selector
+
+Implementer self-verification; READY_FOR_CODEX_REVIEW. Scoped InventoryWarehouseFilter presentation fix: native select retained, selected label rendered in an aria-hidden/pointer-events-none truncation layer with space reserved for chevron and full title. Options retain visible native text. Existing filter regression 1/1, scoped ESLint, typecheck and diff check passed (exit 0). Actual local browser desktop/mobile visual checks used a DOM-only long-label stress case, not seeded data; ellipsis visible, 6px icon clearance, no 390px horizontal overflow. Selection/title/display synchronization verified. Keyboard selection automation inconclusive; native control preserved. GitNexus cached impact HIGH, direct source consumers inspected; shared primitive/toolbar unchanged. No BE/data/remote changes. Evidence in workspace task progress.md and warehouse-long-name-desktop.png.
+
+## 2026-12-01 — INBOUND-WAREHOUSE-FILTER
+
+Role: Codex implementer and self-verification (not independent review). State: READY_FOR_CODEX_REVIEW.
+
+Implemented warehouse filtering across all four inbound list tabs for Tenant Owner and assigned-warehouse Manager scope. Uses existing /auth/me accessibleWarehouses without granting Warehouse.View or adding endpoints. URL carries warehouseId across tabs/history; scoped query keys, abort signals, no cross-scope placeholder, reset pagination/bulk selection/preview, disabled exports until valid scope, explicit loading/error/no-assignment/invalid-URL states. Existing receiving/OCR dialogs retain their document context. Put-away deviation report uses the same selected warehouse. Backend change is limited to moving warehouse predicates before summary aggregation in GetInboundRequestsAsync and GetReceivingTasksAsync; no write workflow, migration, permission policy or DB configuration changes.
+
+Validation: FE focused regression 91/91 (21 files), including 17 new warehouse-filter checks; BE 61/61 focused list/order/deletion checks, including six new warehouse summary/scope cases, isolated EF InMemory fixtures that print their effective target before seed. FE changed-source lint and isolated production build evidence in workspace outputs/inbound-warehouse-\*-20261201.log. Chrome DevTools checked actual page components with an axios mock adapter at desktop/390px, cross-tab warehouse preservation, fixed single-manager scope, revoked scope, error state and CSS zoom. No live deploy E2E, shared DB operations, independent review, commit, push or PR claimed. GitNexus aggregate FE HIGH / BE LOW; per-symbol HIGH areas reviewed explicitly, shared useMeQuery was not changed after CRITICAL upstream impact was observed. Preserve pre-existing local notes/instructions when staging.
+
+Canonical implementation dossier: ../outputs/ket-qua-bo-loc-kho-nhap-hang-20261201.md.
+
+Follow-up before commit: receiving/put-away toolbars now order search, warehouse, assignment, sort and date before actions. The two-file ESLint check and 17/17 warehouse-filter integration tests passed after this layout-only change. The earlier 91-test FE regression, 61-test BE run and production build remain the recorded broader verification; they were not rerun for this DOM-order-only follow-up.
+
+## 2026-12-01 — Web stock-issue realtime progress (Codex implementer)
+
+State: READY_FOR_CODEX_REVIEW; self-verification only, live deployment acceptance pending.
+
+Detail read page and stock-issue list queries now subscribe to StockIssueChanged on the existing notification hub. Warehouse-only hints refresh the mounted document detail + its separately keyed editing-actions, or list prefix; malformed/foreign-warehouse hints are ignored. No business values are rendered from events. Cancels old snapshots before invalidation; disposed subscriptions cannot apply delayed invalidation. First connect/reconnect, focus/visibility return, and 30-second visible-tab fallback cover missed hints. New/edit pages do not subscribe. A background GET failure retains the cached detail and mounted editing components; 401/403/404 still show the error gate instead of retaining potentially unauthorized data. Existing manual source/editor version guards and POST concurrency enforcement remain in place.
+
+Verification: stock-issue/platform-services tests 22/22 PASS; focused ESLint PASS. App-source TypeScript is checked with an external temporary config excluding existing tmp/outputs fixtures; the unfiltered repo command fails due old fixtures/generated route types, not claimed PASS. No package/lock/schema/migration or unrelated user AGENTS.md/CLAUDE.md changes. GitNexus upstream detail/list hooks LOW; attempted index rebuild completion not confirmed after interrupted tools. Existing scopes inspected directly. No actual browser/mobile deployment session was mutated or validated; deploy BE first, then FE. No commit/push/deploy requested in this turn. Evidence: ../outputs/stock-issue-realtime-\*.log.
+
+## 2026-12-01 — Web picking realtime self-review round 1
+
+State: APPROVED_FINAL under the review-loop severity rule (no Blocker/High); two actionable Medium FE findings remain recommended before delivery. This is implementer self-review, not independent approval or live acceptance. No source edits in this review.
+
+- Medium RT-FE-01: use-stock-issue-realtime.ts:26-27 cancels every active read on each same-warehouse hint, focus, and periodic refresh. A sustained hint stream faster than GET latency prevents results being applied. Reproduced with installed TanStack Query: six hints at 80 ms, GET 200 ms => six requests and old cache throughout the burst, updated only after silence. Coalesce in-flight refreshes and queue one trailing refresh for hints received during a GET; avoid unconditional repeated cancellation. Add a slow-query/burst regression.
+- Medium RT-FE-02: list subscription selects list keys only (hook line 25). StockIssueRequestPage:89 has a separate active detail query for the expanded goods preview. Reproduced with actual QueryObserver: list progress new, detail preview old after list invalidation. Refresh the active preview detail (and any mounted picking-document read) alongside the list, preserving draft forms and permission gates. Add a regression with real cached list/detail observers.
+
+Existing hook tests rerun 2/2 PASS, but they spy on invalidation and do not cover these two cases. BE publisher/handler save boundary, DI scanning, tenant-scoped user identities, permission/warehouse resolver and warehouse-only payload inspected; no actionable BE correctness finding identified. No fresh SQL or live web/mobile verification, commit, push or deploy.
+
+## 2026-12-01 — Realtime review findings resolved
+
+RT-FE-01 and RT-FE-02: FIXED. The hook cancels a pre-event read once per refresh batch, allows each read to complete, and coalesces subsequent hints into a trailing read. List mode also refreshes active detail queries (goods preview and mounted picking reads), leaving inactive cached details alone. Added a real-query regression with deferred responses verifying intermediate progress, latest trailing result, bounded cancellation and inactive-cache preservation. No changes to quantity, ledger, permissions or form reset behavior. Three focused hook tests PASS. Final regression/typecheck recorded below. No live mobile/web acceptance or deployment performed.
+
+Final verification: FE regression 23/23 PASS; focused hook rerun after TypeScript test strictness adjustment 3/3 PASS; changed-source ESLint PASS; app-source TypeScript external config PASS (exit 0). Whole-repo fixture/generated-route type errors remain outside scope as previously recorded. Final self-review: both Medium findings resolved; no remaining confirmed High/Blocker in the scoped change. GitNexus staged aggregate HIGH for the two stock-issue orchestration pages (eight indexed flows), BE LOW; direct source inspected, index does not cover the new hook. Existing user AGENTS.md/CLAUDE.md/outputs and unrelated BE review note excluded from commits. No live acceptance, push, deployment or DB writes.

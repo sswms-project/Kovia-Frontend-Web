@@ -55,7 +55,7 @@ export function TransferSourceSlotField({
     <Field data-invalid={Boolean(error)}>
       <div className="flex items-center gap-1 lg:hidden">
         <FieldLabel className="text-xs" htmlFor={inputId}>
-          Vị trí đi (không bắt buộc)
+          Vị trí lấy hàng (không bắt buộc)
         </FieldLabel>
         <TransferAllocationHelp />
       </div>
@@ -71,7 +71,7 @@ export function TransferSourceSlotField({
               selectedOption={knownOption}
               placeholder={productId ? 'Hệ thống tự phân bổ' : 'Chọn sản phẩm trước'}
               emptyMessage="Sản phẩm này không còn tồn ở vị trí nào của kho xuất."
-              ariaLabel={`Vị trí đi dòng ${index + 1}`}
+              ariaLabel={`Vị trí lấy hàng dòng ${index + 1}`}
               isLoading={query.isFetching}
               isInvalid={Boolean(error)}
               disabled={locked || !productId}
@@ -94,7 +94,7 @@ export function TransferSourceSlotField({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={`Bỏ vị trí đi dòng ${index + 1}`}
+              aria-label={`Bỏ vị trí lấy hàng dòng ${index + 1}`}
               onClick={() =>
                 form.setValue(`lines.${index}.sourceSlotId`, '', { shouldDirty: true })
               }
@@ -108,7 +108,7 @@ export function TransferSourceSlotField({
       <TransferSlotMapDialog
         open={isMapOpen}
         onOpenChange={setIsMapOpen}
-        title="Chọn vị trí đi trên sơ đồ kho xuất"
+        title="Chọn vị trí lấy hàng trên sơ đồ kho xuất"
         description="Chỉ chọn được các ô còn tồn của sản phẩm này trong kho xuất."
         warehouseId={sourceWarehouseId}
         allowedLocations={allowedLocations}

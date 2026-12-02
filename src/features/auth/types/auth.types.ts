@@ -107,10 +107,12 @@ export interface UserProfileResponse {
   isTwoFactorEnabled: boolean
   permissions: string[]
   assignedWarehouses: AssignedWarehouse[]
+  accessibleWarehouses?: AssignedWarehouse[]
 }
 
 export interface AssignedWarehouse {
   id: string
   warehouseCode: string
   warehouseName: string
+  status?: string
 }

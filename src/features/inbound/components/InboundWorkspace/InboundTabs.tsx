@@ -2,8 +2,9 @@
 
 import type { Route } from 'next'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { APP_ROUTES } from '@/routes/app-routes'
+import { inboundWarehouseHref } from '../../utils/inbound-warehouse-filter'
 
 const tabs = [
   {
@@ -31,6 +32,7 @@ export interface InboundTabsProps {
 
 export function InboundTabs({ canViewRequests, canViewReceipts }: InboundTabsProps) {
   const pathname = usePathname()
+  const warehouseId = useSearchParams().get('warehouseId') ?? undefined
   const visibleTabs = tabs.filter((tab) =>
     tab.href === APP_ROUTES.inboundRequests ? canViewRequests : canViewReceipts
   )
@@ -43,7 +45,7 @@ export function InboundTabs({ canViewRequests, canViewReceipts }: InboundTabsPro
         return (
           <Link
             key={tab.href}
-            href={tab.href as Route}
+            href={inboundWarehouseHref(tab.href, warehouseId) as Route}
             aria-current={isActive ? 'page' : undefined}
             className="focus-visible:ring-ring touch-manipulation focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
           >

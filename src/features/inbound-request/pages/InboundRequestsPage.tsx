@@ -1,5 +1,7 @@
 'use client'
 
+import { useInboundWarehouseFilter } from '@/features/inbound/hooks/use-inbound-warehouse-filter'
+
 import { OrderType } from '@/types/api'
 
 import { ExcelExportButton } from '@/components/operations/ExcelExportButton'
@@ -28,6 +30,7 @@ import { ROUTE_CAPABILITIES } from '@/config/route-permissions'
 import { useUnauthorizedRedirect } from '@/hooks/use-unauthorized-redirect'
 import {
   InboundPageHeader,
+  InboundWarehouseFilter,
   InboundMasterDetail,
   InboundGoodsPreview,
   INBOUND_DETAIL_STORAGE_KEY,
@@ -80,6 +83,7 @@ export default function InboundRequestsPage() {
   const [deleteIntent, setDeleteIntent] = useState<DeleteIntent | null>(null)
   const [workflowIntent, setWorkflowIntent] = useState<WorkflowIntent | null>(null)
   const meQuery = useMeQuery()
+  const warehouseFilter = useInboundWarehouseFilter(meQuery)
   useUnauthorizedRedirect(
     meQuery.isSuccess,
     meQuery.data?.permissions.includes(ROUTE_CAPABILITIES[APP_ROUTES.inboundRequests]) ?? false
@@ -94,7 +98,17 @@ export default function InboundRequestsPage() {
   const isApproving = approveManyMutation.isPending
   const isWorkflowPending = isSubmitting || isApproving
   const debouncedSearchText = useDebouncedValue(searchText, 350)
+  const [warehouseContext, setWarehouseContext] = useState(warehouseFilter.contextKey)
+  if (warehouseContext !== warehouseFilter.contextKey) {
+    setWarehouseContext(warehouseFilter.contextKey)
+    setPage(1)
+    setSelectedIds([])
+    setPreviewId('')
+    setDeleteIntent(null)
+    setWorkflowIntent(null)
+  }
   const exportFilters = {
+    ...(warehouseFilter.warehouseId ? { warehouseId: warehouseFilter.warehouseId } : {}),
     sortDirection,
     pageNumber: page,
     pageSize,
@@ -103,10 +117,19 @@ export default function InboundRequestsPage() {
     ...(createdFrom ? { dateFrom: toOperationalDateTimeStart(createdFrom) } : {}),
     ...(createdTo ? { dateTo: toOperationalDateTimeEnd(createdTo) } : {}),
   }
-  const query = useInboundRequestsQuery(exportFilters)
+  const query = useInboundRequestsQuery(
+    exportFilters,
+    warehouseFilter.ready,
+    warehouseFilter.scopeKey
+  )
+  const listData = warehouseFilter.ready && !query.isError ? query.data : undefined
+  function retryList() {
+    if (warehouseFilter.ready) void query.refetch()
+    else warehouseFilter.onRetry()
+  }
   const preview =
-    !query.isError && !query.isPlaceholderData
-      ? query.data?.items.find((item) => item.id === previewId)
+    !query.isError && warehouseFilter.ready && !query.isPlaceholderData
+      ? listData?.items.find((item) => item.id === previewId)
       : undefined
   const previewQuery = useInboundRequestQuery(expanded && preview ? preview.id : '')
   const canCreate = meQuery.data?.permissions.includes(P.INBOUND_REQUESTS_CREATE) ?? false
@@ -182,10 +205,10 @@ export default function InboundRequestsPage() {
     filters: exportFilters,
     permissions: meQuery.data?.permissions ?? [],
     viewPermission: P.INBOUND_REQUESTS_VIEW,
-    totalCount: query.data?.totalCount ?? 0,
+    totalCount: listData?.totalCount ?? 0,
     isFetching: query.isFetching,
     isError: query.isError,
-    blocked: searchText !== debouncedSearchText,
+    blocked: !warehouseFilter.ready || searchText !== debouncedSearchText,
   })
   return (
     <>
@@ -221,13 +244,14 @@ export default function InboundRequestsPage() {
           }
         >
           <InboundRequestDirectory
+            warehouseFilter={<InboundWarehouseFilter filter={warehouseFilter} />}
             previewId={preview?.id}
             onOpen={(item) => setPreviewId(item.id)}
             exportAction={
               listExport.canExport ? <ExcelExportButton {...listExport.buttonProps} /> : undefined
             }
-            items={query.data?.items ?? []}
-            totalCount={query.data?.totalCount ?? 0}
+            items={listData?.items ?? []}
+            totalCount={listData?.totalCount ?? 0}
             page={page}
             pageSize={pageSize}
             searchText={searchText}
@@ -240,16 +264,16 @@ export default function InboundRequestsPage() {
               setPage(1)
               setSelectedIds([])
             }}
-            statusCounts={query.data?.statusCounts ?? []}
-            isLoading={query.isLoading}
-            isStatsError={query.isError}
-            isFetching={query.isFetching}
-            isError={query.isError}
+            statusCounts={listData?.statusCounts ?? []}
+            isLoading={warehouseFilter.isLoading || (warehouseFilter.ready && query.isLoading)}
+            isStatsError={warehouseFilter.isError || warehouseFilter.invalid || query.isError}
+            isFetching={warehouseFilter.isLoading || query.isFetching}
+            isError={warehouseFilter.isError || warehouseFilter.invalid || query.isError}
             currentUserId={meQuery.data?.id}
             canDelete={meQuery.data?.permissions.includes(P.INBOUND_REQUESTS_DELETE) ?? false}
-            canDeleteApproved={query.data?.canDeleteApprovedRequests ?? false}
-            canEdit={query.data?.canEditRequests ?? false}
-            canEditApproved={query.data?.canEditApprovedRequests ?? false}
+            canDeleteApproved={listData?.canDeleteApprovedRequests ?? false}
+            canEdit={listData?.canEditRequests ?? false}
+            canEditApproved={listData?.canEditApprovedRequests ?? false}
             canCreate={canCreate}
             canSubmit={meQuery.data?.permissions.includes(P.INBOUND_REQUESTS_SUBMIT) ?? false}
             canApprove={meQuery.data?.permissions.includes(P.INBOUND_REQUESTS_APPROVE) ?? false}
@@ -288,7 +312,7 @@ export default function InboundRequestsPage() {
               setPage(1)
               setSelectedIds([])
             }}
-            onRetry={() => void query.refetch()}
+            onRetry={retryList}
             onSelectionChange={setSelectedIds}
             onDelete={(item) => setDeleteIntent({ kind: 'single', item })}
             onSubmit={(item) => setWorkflowIntent({ action: 'submit', ids: [item.id] })}
@@ -309,7 +333,7 @@ export default function InboundRequestsPage() {
                 kind: 'many',
                 ids,
                 expectedVersions: Object.fromEntries(
-                  (query.data?.items ?? [])
+                  (listData?.items ?? [])
                     .filter((item) => ids.includes(item.id))
                     .map((item) => [item.id, item.version ?? ''])
                 ),

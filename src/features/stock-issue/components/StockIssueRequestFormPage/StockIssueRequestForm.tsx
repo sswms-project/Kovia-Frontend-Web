@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, Plus, Save, UserPlus } from 'lucide-react'
+import { ArrowLeft, Info, Plus, Save, UserPlus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { FieldArrayWithId, UseFormReturn } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   DatePickerField,
   LookupCombobox,
@@ -143,6 +144,23 @@ export function StockIssueRequestForm({
           <span className="text-muted-foreground text-xs">›</span>
           <h1 className="truncate text-sm font-semibold">{title}</h1>
         </div>
+        {!isEditing && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Thông tin chọn vị trí lấy hàng"
+              >
+                <Info aria-hidden="true" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" sideOffset={4}>
+              Sau khi tạo, bạn có thể xem và điều chỉnh vị trí/lô lấy hàng trước khi giao việc.
+            </PopoverContent>
+          </Popover>
+        )}
       </header>
       {notice}
 
