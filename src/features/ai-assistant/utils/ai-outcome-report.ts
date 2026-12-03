@@ -27,8 +27,13 @@ export function getAiBarPercent({ current, limit }: AiOutcomeFactBar): number | 
 }
 
 export function formatAiOutcomeValue(value: AiOutcomeValue, unit?: string | null): string {
+  // The BE contract carries values as strings, so a plain number such as "100000" is formatted too.
+  const numeric =
+    typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value.trim()) ? Number(value) : value
   const shown =
-    typeof value === 'number' ? value.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) : value
+    typeof numeric === 'number'
+      ? numeric.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
+      : numeric
   return unit ? `${shown} ${unit}` : shown
 }
 

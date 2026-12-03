@@ -1,4 +1,4 @@
-import { Toaster } from '@/components/ui/sonner'
+import { AppToaster } from '@/components/layout/AppToaster'
 import { QueryProvider } from '@/providers/query-provider'
 import { ThemeProvider } from '@/providers/theme-provider'
 import { SpeedInsights } from '@vercel/speed-insights/next'
@@ -46,7 +46,7 @@ export default function RootLayout({
           <NextTopLoader color="var(--primary)" height={3} showSpinner={false} />
           <QueryProvider>{children}</QueryProvider>
         </ThemeProvider>
-        <Toaster richColors position="bottom-right" />
+        <AppToaster />
         <SpeedInsights />
       </body>
     </html>
