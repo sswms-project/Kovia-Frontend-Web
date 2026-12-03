@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -6,17 +7,16 @@ import {
   LookupCombobox,
   type LookupOption,
 } from '@/features/inbound-request/components/InboundRequestFormPage'
-import {
-  formatStockIssueQuantity,
-  stockIssueQuantityStep,
-} from '@/features/stock-issue/utils/stock-issue-format'
+import { formatStockIssueQuantity } from '@/features/stock-issue/utils/stock-issue-format'
 import { cn } from '@/lib/utils'
 import type { AiFormLine } from '../../../schemas/ai-form-card.schema'
 import {
   type AiFormLineErrors,
+  displayAiQuantity,
   exceedsAiFormLineAvailable,
   getAiFormLineBaseQuantity,
   getAiFormLineUnit,
+  normalizeAiQuantityText,
   validateAiFormLine,
 } from '../../../utils/ai-form-lines'
 import {
@@ -72,6 +72,19 @@ export function AiFormLineRow({
     ...serverErrors,
   }
   const factor = unit?.conversionFactor ?? 1
+  // What the user typed, kept while it means the line's quantity; a change from outside (discard, prefill) replaces it.
+  const [quantityText, setQuantityText] = useState(() => displayAiQuantity(line.quantity))
+  const [typedQuantity, setTypedQuantity] = useState(line.quantity)
+  if (line.quantity !== typedQuantity) {
+    setTypedQuantity(line.quantity)
+    setQuantityText(displayAiQuantity(line.quantity))
+  }
+  function changeQuantity(text: string) {
+    const quantity = normalizeAiQuantityText(text)
+    setQuantityText(text)
+    setTypedQuantity(quantity)
+    onQuantityChange(quantity)
+  }
   const hasQuantity = line.quantity.trim() !== '' && Number(line.quantity) > 0
 
   return (
@@ -129,14 +142,14 @@ export function AiFormLineRow({
           <FieldLabel htmlFor={`${id}-quantity`}>Số lượng</FieldLabel>
           <Input
             id={`${id}-quantity`}
-            type="number"
+            // Text, not number: Vietnamese users type "0,5" and "1.000". The box keeps exactly what was typed (no
+            // reformatting under the cursor); the line keeps the plain number the schema parses.
+            type="text"
             inputMode="decimal"
-            min="0"
-            step={stockIssueQuantityStep(unit?.quantityPrecision)}
             className={AI_FORM_TOUCH_INPUT}
-            value={line.quantity}
+            value={quantityText}
             aria-invalid={Boolean(errors.quantity)}
-            onChange={(event) => onQuantityChange(event.target.value)}
+            onChange={(event) => changeQuantity(event.target.value)}
           />
         </Field>
         <AiFormLineUnitField
