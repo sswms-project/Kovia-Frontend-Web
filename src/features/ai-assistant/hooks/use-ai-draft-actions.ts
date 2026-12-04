@@ -30,6 +30,9 @@ const ACTION_RESULT_QUERY_KEYS: Record<string, QueryKey> = {
   [AI_ACTIONS.createSupplierReturn]: queryKeys.supplierReturns.all,
 }
 
+export const AI_CONFIRM_RESULT_UNKNOWN_MESSAGE =
+  'Chưa nhận được kết quả xác nhận. Đang tải lại trạng thái bản nháp để bạn kiểm tra trước khi thử lại.'
+
 export function useConfirmAiActionMutation() {
   const queryClient = useQueryClient()
   const handleConflict = useAiDraftConflictHandler()
@@ -72,7 +75,10 @@ export function useConfirmAiActionMutation() {
         return
       }
       logger.error(error)
-      toast.error(getApiErrorMessage(error))
+      // No answer (timeout, network) or a server failure: the confirm may still have run, so say the result is
+      // unknown instead of showing axios's English message; the reload below shows the draft's real status.
+      if (error.statusCode >= 500) toast.warning(AI_CONFIRM_RESULT_UNKNOWN_MESSAGE)
+      else toast.error(getApiErrorMessage(error))
       // The draft may have expired or been handled elsewhere: reload its real status.
       if (conversationId) {
         void queryClient.invalidateQueries({
