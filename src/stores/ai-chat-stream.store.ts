@@ -38,6 +38,8 @@ interface AiChatStreamState {
   /** Ends the turn as saved and keeps its thinking summary on the saved assistant message. */
   complete: (controller: AbortController, assistantMessageId: string) => void
   stop: () => void
+  /** Drops everything of the signed-in user (running request included) when the user changes or leaves. */
+  reset: () => void
 }
 
 /** Thinking summaries kept per session; the oldest go first (their rows then show no thinking line). */
@@ -106,6 +108,18 @@ export const useAiChatStreamStore = create<AiChatStreamState>()((set, get) => ({
     set((state) => ({
       stream: aiChatStreamReducer(state.stream, { type: 'stop', at: aiStreamClock() }),
     }))
+  },
+  reset: () => {
+    // An aborted request ends without writing its answer anywhere, so the next account never sees it.
+    get().controller?.abort()
+    set({
+      stream: null,
+      controller: null,
+      summaries: {},
+      revealedLength: 0,
+      revealTarget: 0,
+      finishing: false,
+    })
   },
 }))
 

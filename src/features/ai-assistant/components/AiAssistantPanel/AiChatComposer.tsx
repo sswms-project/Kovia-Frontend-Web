@@ -46,20 +46,28 @@ export function AiChatComposer({ form, isSending, onSubmit, onStop }: AiChatComp
           // 16px below md: iOS Safari zooms into inputs smaller than that.
           className="max-h-40 min-h-10 resize-none rounded-md text-base md:text-sm"
         />
+        {/* Distinct keys: a click on Stop flips isSending before the browser runs the click's default action, so a
+            reused <button> would already be the submit button and submit the emptied box ("Hãy nhập câu hỏi."). */}
         {isSending ? (
           <Button
+            key="stop"
             type="button"
             size="icon"
             variant="outline"
             className={AI_FORM_TOUCH_ICON_BUTTON}
             aria-label="Dừng trả lời"
             title="Dừng"
-            onClick={onStop}
+            onClick={() => {
+              onStop()
+              // The Stop button leaves the DOM; keep the user in the box to type the next question.
+              form.setFocus('message')
+            }}
           >
             <Square className="fill-current" aria-hidden="true" />
           </Button>
         ) : (
           <Button
+            key="send"
             type="submit"
             size="icon"
             className={AI_FORM_TOUCH_ICON_BUTTON}
