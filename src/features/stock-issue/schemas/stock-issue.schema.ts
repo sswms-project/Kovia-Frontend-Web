@@ -206,7 +206,7 @@ export const returnLineSchema = z.object({
   sku: z.string().optional(),
   lotNumber: z.string().nullable(),
   // Display-only: where the issued goods were picked from, so lines of the same SKU/lot are distinguishable.
-  sourceSlotCode: z.string().nullable().optional(),
+  sourceLocationLabel: z.string().nullable().optional(),
   issuedQuantity: z.number().nullable().optional(),
   returnableQuantity: z.number().min(0),
   quantity: z.number().min(0, 'Số lượng không được âm.'),
