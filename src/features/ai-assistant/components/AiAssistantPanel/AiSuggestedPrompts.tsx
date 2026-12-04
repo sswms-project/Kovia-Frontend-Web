@@ -22,9 +22,9 @@ export function AiSuggestedPrompts({ onSelect }: AiSuggestedPromptsProps) {
     <div className="@container flex flex-col items-center gap-4 px-2 py-6 text-center">
       <AiAssistantMascot size="lg" />
       <div className="max-w-xs">
-        <p className="text-sm font-semibold">Xin chào, mình là Kovia.</p>
+        <p className="text-sm font-semibold">Xin chào, tôi là Kovia.</p>
         <p className="text-muted-foreground text-xs text-pretty">
-          Mình chỉ đọc dữ liệu trong phạm vi quyền của tài khoản bạn. Mọi thay đổi đều cần bạn xác
+          Tôi chỉ đọc dữ liệu trong phạm vi quyền của tài khoản bạn. Mọi thay đổi đều cần bạn xác
           nhận.
         </p>
       </div>

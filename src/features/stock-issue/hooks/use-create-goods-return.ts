@@ -10,6 +10,7 @@ import { useCodeSuggestion } from '@/hooks/use-code-suggestion'
 import { useQuery } from '@tanstack/react-query'
 import { queryKeys } from '@/lib/query-keys'
 import { stockIssueService } from '../services/stock-issue.service'
+import { formatStockIssueLocation } from '../utils/stock-issue-location'
 import {
   createGoodsReturnRequestSchema,
   type CreateGoodsReturnRequestFormValues,
@@ -89,7 +90,7 @@ export function useCreateGoodsReturn() {
     const savedLines = new Map(
       (editingDocument?.items ?? []).map((line) => [line.stockIssuePickDetailId, line])
     )
-    const lines = order.items.flatMap((item) =>
+    const lines: CreateGoodsReturnRequestFormValues['lines'] = order.items.flatMap((item) =>
       item.pickDetails
         .filter(
           (detail) =>
@@ -102,7 +103,7 @@ export function useCreateGoodsReturn() {
             productName: item.productName,
             sku: item.sku,
             lotNumber: detail.lotNumber,
-            sourceSlotCode: detail.slotCode as string | null,
+            sourceLocationLabel: formatStockIssueLocation(detail),
             issuedQuantity: detail.pickedQuantity as number | null,
             returnableQuantity: detail.returnableQuantity,
             quantity: saved?.quantity ?? 0,
@@ -122,7 +123,7 @@ export function useCreateGoodsReturn() {
           productName: saved.productName,
           sku: saved.sku,
           lotNumber: saved.lotNumber,
-          sourceSlotCode: null,
+          sourceLocationLabel: null,
           issuedQuantity: null,
           returnableQuantity: 0,
           quantity: saved.quantity,
