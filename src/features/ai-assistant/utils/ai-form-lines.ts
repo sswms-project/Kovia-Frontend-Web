@@ -3,6 +3,7 @@ import {
   isStockIssueQuantityWithinPrecision,
   stockIssueBaseQuantity,
 } from '@/features/stock-issue/utils/stock-issue-format'
+import { QUANTITY_MAX_DECIMALS } from '@/lib/quantity-rules'
 import type { AiDraftLine } from '../schemas/ai-draft-line.schema'
 import type { AiFormLine, AiFormProductSnapshot } from '../schemas/ai-form-card.schema'
 import type { AiFormSubmitLine } from '../types/ai-form.types'
@@ -94,7 +95,41 @@ export function getAiFormLineUnit(line: AiFormLine) {
 }
 
 export function parseAiFormQuantity(text: string): number {
-  return text.trim() === '' ? Number.NaN : Number(text)
+  // Plain numbers only: Number() would also read "1e3" as 1000 and "0x10" as 16.
+  return /^-?\d+(\.\d+)?$/.test(text.trim()) ? Number(text) : Number.NaN
+}
+
+/**
+ * What the user typed in a quantity box, as the plain "1234.5" the line keeps, read the Vietnamese way: "," is the
+ * decimal mark, "." groups thousands ("1.000" = 1000, "1.000,25" = 1000.25, "1 000" = 1000). A single "." followed by
+ * one, two or four+ digits is a decimal mark ("0.5", "1.25"); with the other mark present, the last one is decimal.
+ * Anything else ("1e3", "1,2,3", ",") is kept as typed so validation reports it; nothing is rounded.
+ */
+export function normalizeAiQuantityText(text: string): string {
+  const compact = text.trim().replace(/\s+/g, '')
+  if (!/^-?[\d.,]+$/.test(compact)) return compact
+  const commas = (compact.match(/,/g) ?? []).length
+  const dots = (compact.match(/\./g) ?? []).length
+  if (commas > 0 && dots > 0) {
+    const decimal = compact.lastIndexOf(',') > compact.lastIndexOf('.') ? ',' : '.'
+    const [whole, fraction] = [
+      compact.slice(0, compact.lastIndexOf(decimal)),
+      compact.slice(compact.lastIndexOf(decimal) + 1),
+    ]
+    // The whole part must group thousands with the other mark only ("1.000,25"); "1,2.3" stays as typed.
+    const grouping = decimal === ',' ? /^-?\d{1,3}(\.\d{3})*$/ : /^-?\d{1,3}(,\d{3})*$/
+    return grouping.test(whole) ? `${whole.replace(/[.,]/g, '')}.${fraction}` : compact
+  }
+  if (commas > 1) return compact
+  if (commas === 1) return compact.replace(',', '.')
+  if (dots > 1) return /^-?\d{1,3}(\.\d{3})+$/.test(compact) ? compact.replace(/\./g, '') : compact
+  if (dots === 1 && /^-?[1-9]\d{0,2}\.\d{3}$/.test(compact)) return compact.replace('.', '')
+  return compact
+}
+
+/** The line's plain quantity as the box shows it ("0,5"). */
+export function displayAiQuantity(quantity: string): string {
+  return quantity.replace('.', ',')
 }
 
 /** Quantity of the line in the product's base unit. */
@@ -108,22 +143,29 @@ export function getAiFormLineBaseQuantity(line: AiFormLine): number {
 export function exceedsAiFormLineAvailable(line: AiFormLine): boolean {
   return (
     Boolean(line.product) &&
-    getAiFormLineBaseQuantity(line) > (line.product?.availableQuantity ?? 0)
+    // Rounded so 3 × 0,1 (0.30000000000000004) is not "above" 0,3 available.
+    Number(getAiFormLineBaseQuantity(line).toFixed(6)) > (line.product?.availableQuantity ?? 0)
   )
 }
 
 export function validateAiFormLine(line: AiFormLine): AiFormLineErrors {
   if (!line.product) return { product: 'Chọn sản phẩm.' }
   const quantity = parseAiFormQuantity(line.quantity)
-  if (Number.isNaN(quantity)) return { quantity: 'Nhập số lượng.' }
+  if (line.quantity.trim() === '') return { quantity: 'Nhập số lượng.' }
+  if (Number.isNaN(quantity))
+    return { quantity: 'Số lượng không hợp lệ. Dùng dấu phẩy cho phần thập phân, ví dụ 1,5.' }
   if (quantity <= 0) return { quantity: 'Số lượng phải lớn hơn 0.' }
   const unit = getAiFormLineUnit(line)
-  if (unit && !isStockIssueQuantityWithinPrecision(quantity, unit.quantityPrecision)) {
+  // Stock keeps QUANTITY_MAX_DECIMALS decimals, so a unit with a finer precision (Tấn: 3) is capped like the server does.
+  const decimals = unit
+    ? Math.min(unit.quantityPrecision, QUANTITY_MAX_DECIMALS)
+    : QUANTITY_MAX_DECIMALS
+  if (unit && !isStockIssueQuantityWithinPrecision(quantity, decimals)) {
     return {
       quantity:
-        unit.quantityPrecision === 0
+        decimals === 0
           ? `Đơn vị ${unit.unitName} chỉ nhận số nguyên.`
-          : `Đơn vị ${unit.unitName} chỉ nhận tối đa ${unit.quantityPrecision} chữ số thập phân.`,
+          : `Đơn vị ${unit.unitName} chỉ nhận tối đa ${decimals} chữ số thập phân.`,
     }
   }
   return {}
