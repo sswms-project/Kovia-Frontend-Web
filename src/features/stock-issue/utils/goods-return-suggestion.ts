@@ -31,13 +31,13 @@ export function describeSlotSuggestion(
 export function describeReturnLineSource(line: {
   readonly sku?: string | null
   readonly lotNumber: string | null
-  readonly sourceSlotCode?: string | null
+  readonly sourceLocationLabel?: string | null
   readonly issuedQuantity?: number | null
 }): string {
   return [
     line.sku,
     line.lotNumber ? `Lô ${line.lotNumber}` : 'Không theo lô',
-    line.sourceSlotCode ? `Lấy tại ${line.sourceSlotCode}` : null,
+    line.sourceLocationLabel ? `Lấy tại ${line.sourceLocationLabel}` : null,
     line.issuedQuantity == null ? null : `Đã xuất ${formatStockIssueQuantity(line.issuedQuantity)}`,
   ]
     .filter(Boolean)
