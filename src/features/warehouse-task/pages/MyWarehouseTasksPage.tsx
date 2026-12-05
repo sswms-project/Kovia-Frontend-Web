@@ -36,6 +36,7 @@ import { useTransferRealtime } from '@/features/transfer/hooks/use-transfer-real
 import { useWarehouseLocationsQuery } from '@/features/warehouse/hooks/use-warehouse'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { useRelocationDestinationPreview } from '../hooks/use-relocation-destination-preview'
 import {
   CreateRelocationTaskDialog,
   RelocationTaskDialog,
@@ -201,6 +202,11 @@ export default function MyWarehouseTasksPage({
     },
   })
   const createLines = useFieldArray({ control: createForm.control, name: 'lines' })
+  const destinationPreview = useRelocationDestinationPreview(
+    createForm,
+    createLines.fields,
+    createOpen && canCreateRelocation
+  )
   const createWarehouseId = useWatch({ control: createForm.control, name: 'warehouseId' })
   const debouncedSourceSearch = useDebouncedValue(sourceSearch, 350)
   const warehouseOptionsQuery = useInventoryWarehouseOptionsQuery(canCreateRelocation)
@@ -224,11 +230,12 @@ export default function MyWarehouseTasksPage({
     () =>
       (inventoryQuery.data?.items ?? []).filter(
         (stock) =>
+          stock.warehouseId === createWarehouseId &&
           stock.availableQuantity > 0 &&
           stock.qualityStatus === 'Good' &&
           stock.eligibilityStatus === 'Available'
       ),
-    [inventoryQuery.data?.items]
+    [inventoryQuery.data?.items, createWarehouseId]
   )
 
   const executeForm = useForm<ExecuteWarehouseRelocationFormValues>({
@@ -357,6 +364,7 @@ export default function MyWarehouseTasksPage({
   }
 
   function changeSource(index: number, stockId: string) {
+    destinationPreview.resetManual(index)
     const stock = inventoryOptions.find((item) => item.id === stockId)
     createForm.setValue(`lines.${index}.sourceInventoryStockId`, stockId, { shouldValidate: true })
     createForm.setValue(`lines.${index}.sourceSlotId`, stock?.slotId ?? '')
@@ -674,12 +682,14 @@ export default function MyWarehouseTasksPage({
         />
       </div>
       <CreateRelocationTaskDialog
+        destinationPreview={destinationPreview}
         open={createOpen && canCreateRelocation}
         form={createForm}
         fields={createLines.fields}
         warehouseOptions={warehouseOptionsQuery.data ?? []}
         inventoryOptions={inventoryOptions}
-        slotOptions={locationQuery.data?.items ?? []}
+        slotOptions={locationQuery.isPlaceholderData ? [] : (locationQuery.data?.items ?? [])}
+        slotOptionsLoading={locationQuery.isFetching}
         sourceSearch={sourceSearch}
         isPending={createMutation.isPending}
         onOpenChange={setCreateOpen}

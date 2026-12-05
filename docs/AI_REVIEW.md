@@ -1,5 +1,17 @@
 # AI Review Handoff
 
+## 2026-12-05 — Relocation creation location picker
+
+State: APPROVED_FINAL. Focused final review found no remaining Blocker/High in the scoped changes; both reviewed Medium findings are fixed. Live acceptance remains unverified.
+
+- **Medium — FIXED (FE-RELO-PREVIEW-01):** `use-relocation-destination-preview.ts` retains manual flags by warehouse/field/source for the lifetime of the form. After manually choosing a destination for source A, changing to B, then changing back to A (which resets the form destination to null), the old A flag suppresses a valid auto response and leaves the field empty. Clear per-row manual intent when its source changes, rather than restoring an obsolete flag when a former source reappears; keep protection against late responses and preserve actual current manual choices. Add A→B→A regression coverage. Isolated hook probe failed as expected (`expected suggestion-A, actual null`); evidence: `%TEMP%/kovia-relocation-review-20261205/relocation-review.test.tsx` and `fe-probe.log`. No production source changes during review.
+
+- Fix verification: the page source-change action clears the previous source manual flag before updating/resetting its row. Current manual destinations and late-response guards remain intact. Added A→B→A regression; all 18 relevant FE tests and scoped ESLint pass.
+- Widened the existing relocation creation dialog and replaced its destination select with the existing LookupCombobox and TransferSlotMapDialog. The new BE preview fills a destination after source/quantity selection; stable row/source/warehouse identity prevents late results from overwriting manual choices. Errors retain editable input and show the server message or manual-selection fallback.
+- The form temporarily closes while its full-page map opens, following the existing opening-stock pattern. Returning preserves the external form and selected rack/slot. Source locations are excluded through an optional map prop; other map callers retain their prior behavior, including rack-level default slots. Old-warehouse placeholder options are not selectable.
+- 18 focused FE tests pass: async/manual/source-change/error behavior, modal/map return and shared map exclusions/default behavior, plus existing task dialog/mutation checks. Scoped ESLint and source-only TypeScript passed (excluding the existing temporary `outputs/tmp` QA files). Real browser/live API acceptance remains unverified. No dependency, Mobile or database change. Deploy BE preview endpoint before FE.
+- GitNexus flags the shared map's upstream reach CRITICAL (6 callers across transfer and opening stock); only an optional exclusion is added and regression tests cover its absence. Tracked diff is MEDIUM overall; untracked hook/components/tests were reviewed directly.
+
 ## INVENTORY-FILTERS
 
 State: READY_FOR_CODEX_REVIEW. Implementation and focused verification.
