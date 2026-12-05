@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/lib/query-keys'
 import { useAiAssistantPanelStore } from '@/stores/ai-assistant-panel.store'
+import { useAiChatStreamStore } from '@/stores/ai-chat-stream.store'
 import { AI_MOBILE_BREAKPOINT } from '../utils/ai-panel-layout'
 import { readAiPanelPreferences, writeAiPanelPreferences } from '../utils/ai-panel-preferences'
 
@@ -36,6 +37,9 @@ export function useAiPanelPreferences(userId: string | null) {
     return () => {
       unsubscribe()
       store.setState({ isOpen: false, conversationId: null, view: 'chat', isResizing: false })
+      // The last turn (running, failed or stopped) belongs to this user too: its question and Retry must not
+      // carry over to the next account.
+      useAiChatStreamStore.getState().reset()
       queryClient.removeQueries({ queryKey: queryKeys.aiAssistant.conversations })
       queryClient.removeQueries({ queryKey: queryKeys.aiAssistant.messagesAll })
     }
