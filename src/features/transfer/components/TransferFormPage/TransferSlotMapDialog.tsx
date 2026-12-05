@@ -31,6 +31,7 @@ interface TransferSlotMapDialogProps {
   readonly warehouseId: string
   /** Chỉ cho chọn các ô này (vị trí đi: ô có tồn của sản phẩm); bỏ trống thì kiểm theo trạng thái ô (vị trí đến). */
   readonly allowedLocations?: readonly TransferPickableLocation[]
+  readonly excludedSlotIds?: readonly string[]
   readonly onOpenChange: (open: boolean) => void
   readonly onConfirm: (pick: {
     slotId: string
@@ -64,6 +65,7 @@ function TransferSlotMapBody({
   description,
   warehouseId,
   allowedLocations,
+  excludedSlotIds,
   onClose,
   onConfirm,
 }: TransferSlotMapBodyProps) {
@@ -102,9 +104,15 @@ function TransferSlotMapBody({
 
   function pickOf(selection: WarehouseLayoutSelection | null): TransferSlotPick | null {
     if (!scene) return null
-    if (selection?.kind === 'slot') return describeSlotPick(scene, selection.id, allowedLocations)
-    if (selection?.kind === 'rack') return describeRackPick(scene, selection.id, allowedLocations)
-    return null
+    const pick =
+      selection?.kind === 'slot'
+        ? describeSlotPick(scene, selection.id, allowedLocations)
+        : selection?.kind === 'rack'
+          ? describeRackPick(scene, selection.id, allowedLocations)
+          : null
+    if (pick && excludedSlotIds?.includes(pick.slotId))
+      return { ...pick, isValid: false, problem: 'Vị trí cất hàng phải khác vị trí lấy hàng.' }
+    return pick
   }
 
   return (
