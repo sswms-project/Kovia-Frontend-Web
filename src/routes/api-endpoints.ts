@@ -101,6 +101,7 @@ export const API_ENDPOINTS = {
     executeRelocation: (taskId: string) => `/my-warehouse-tasks/relocation/${taskId}/execute`,
   },
   warehouseTasks: {
+    relocationDestinationPreview: '/warehouse-tasks/relocation-destination-preview',
     list: '/warehouse-tasks',
     history: '/warehouse-tasks/history',
     detail: (taskId: string) => `/warehouse-tasks/${taskId}`,

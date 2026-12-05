@@ -3,6 +3,10 @@ import { transferWriteConfig } from '@/features/transfer/utils/transfer-client'
 import { API_ENDPOINTS } from '@/routes/api-endpoints'
 import type { ApiResponse } from '@/types/api'
 import type {
+  RelocationDestinationSuggestion,
+  RelocationPreviewRequest,
+} from '../types/relocation-preview.types'
+import type {
   MyWarehouseTaskListResponse,
   MyWarehouseTaskQuery,
   WarehouseTaskAction,
@@ -17,6 +21,12 @@ import type {
 } from '../types/warehouse-task.types'
 
 export const warehouseTaskService = {
+  previewRelocationDestinations: (request: RelocationPreviewRequest, signal?: AbortSignal) =>
+    axiosClient
+      .post<
+        ApiResponse<RelocationDestinationSuggestion[]>
+      >(API_ENDPOINTS.warehouseTasks.relocationDestinationPreview, request, { signal })
+      .then((response) => response.data.data!),
   getCurrent: (params: MyWarehouseTaskQuery, scope: WarehouseTaskScope = 'mine') =>
     axiosClient
       .get<
