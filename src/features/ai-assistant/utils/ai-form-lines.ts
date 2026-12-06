@@ -1,5 +1,6 @@
 import type { StockIssueProductOption } from '@/features/stock-issue/types/stock-issue.types'
 import {
+  formatStockIssueQuantity,
   isStockIssueQuantityWithinPrecision,
   stockIssueBaseQuantity,
 } from '@/features/stock-issue/utils/stock-issue-format'
@@ -145,6 +146,37 @@ export function exceedsAiFormLineAvailable(line: AiFormLine): boolean {
     Boolean(line.product) &&
     // Rounded so 3 × 0,1 (0.30000000000000004) is not "above" 0,3 available.
     Number(getAiFormLineBaseQuantity(line).toFixed(6)) > (line.product?.availableQuantity ?? 0)
+  )
+}
+
+/**
+ * The shortage of a line above the available quantity, with the numbers the user needs to fix it: what was asked, what
+ * is available, what is missing and the most this line may take (in the entered unit too when it is not the base one).
+ * Null when the line is within stock.
+ */
+export function describeAiFormLineShortage(line: AiFormLine): string | null {
+  const { product } = line
+  if (!product || !exceedsAiFormLineAvailable(line)) return null
+  const base = product.baseUnitName
+  const available = Math.max(0, product.availableQuantity)
+  const requested = Number(getAiFormLineBaseQuantity(line).toFixed(QUANTITY_MAX_DECIMALS))
+  const shortage = Number((requested - available).toFixed(QUANTITY_MAX_DECIMALS))
+  const unit = getAiFormLineUnit(line)
+  const factor = unit?.conversionFactor ?? 1
+  const asked =
+    unit && factor !== 1
+      ? `${formatStockIssueQuantity(parseAiFormQuantity(line.quantity))} ${unit.unitName} = ${formatStockIssueQuantity(requested)} ${base}`
+      : `${formatStockIssueQuantity(requested)} ${base}`
+  let most = `${formatStockIssueQuantity(available)} ${base}`
+  if (unit && factor !== 1) {
+    const decimals = Math.min(unit.quantityPrecision, QUANTITY_MAX_DECIMALS)
+    const scale = 10 ** decimals
+    const inUnit = Math.floor(Number(((available / factor) * scale).toFixed(6))) / scale
+    if (inUnit > 0) most = `${formatStockIssueQuantity(inUnit)} ${unit.unitName} hoặc ${most}`
+  }
+  return (
+    `Vượt tồn khả dụng: cần ${asked}, khả dụng ${formatStockIssueQuantity(available)} ${base}, ` +
+    `thiếu ${formatStockIssueQuantity(shortage)} ${base}. Hãy giảm số lượng (tối đa ${most}).`
   )
 }
 
