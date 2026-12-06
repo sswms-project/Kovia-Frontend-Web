@@ -599,6 +599,7 @@ export const API_ENDPOINTS = {
     // PUT on the same path as `getAction`: replaces the editable fields of a pending draft.
     updateAction: (draftId: string) => `/ai/actions/${draftId}`,
     // The flow id is an opaque signed token, so it is encoded before it goes into the path.
-    submitForm: (flowId: string) => `/ai/forms/${encodeURIComponent(flowId)}/submit`,
+    // The flow ID (~470 chars) travels in the body: IIS rejects URL segments over 260 chars before CORS runs.
+    submitForm: '/ai/forms/submit',
   },
 } as const
