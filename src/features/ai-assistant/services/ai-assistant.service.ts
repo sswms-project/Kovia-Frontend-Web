@@ -206,6 +206,6 @@ export const aiAssistantService = {
     axiosClient
       .post<
         ApiResponse<AiFormSubmitResponse>
-      >(API_ENDPOINTS.aiAssistant.submitForm(flowId), request)
+      >(API_ENDPOINTS.aiAssistant.submitForm, { ...request, flowId })
       .then((response) => response.data.data),
 }
