@@ -1,5 +1,12 @@
 # AI Review Handoff
 
+## 2026-12-06 — Login policy footer removal
+
+State: READY_FOR_CODEX_REVIEW. Implementation and scoped verification.
+
+- Removed only the external legal footer and its unused Link import from LoginPage. The login form, authentication/session/2FA behavior, public legal routes and registration consent are unchanged. Removing the extra sibling footer avoids extending the viewport-height login layout.
+- LoginPage ESLint and diff whitespace checks passed. All 3 existing registration legal-reader/consent tests passed. GitNexus impact LOW (login route only). No browser visual QA, commit, push, dependency or database changes.
+
 ## 2026-12-05 — Relocation creation location picker
 
 State: APPROVED_FINAL. Focused final review found no remaining Blocker/High in the scoped changes; both reviewed Medium findings are fixed. Live acceptance remains unverified.
