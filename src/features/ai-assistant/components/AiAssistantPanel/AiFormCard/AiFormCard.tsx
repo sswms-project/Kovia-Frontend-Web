@@ -5,6 +5,7 @@ import { useAiFormFlow } from '../../../hooks/use-ai-form-flow'
 import type { AiFormCardData } from '../../../schemas/ai-form-card.schema'
 import type { AiFormFieldKey } from '../../../types/ai-form.types'
 import { AI_FORM_FLOWS } from '../../../utils/ai-form-flows'
+import { exceedsAiFormLineAvailable } from '../../../utils/ai-form-lines'
 import { AiFormActions } from './AiFormActions'
 import { AiFormContextRow } from './AiFormContextRow'
 import { AiFormPartiesStep } from './AiFormPartiesStep'
@@ -57,6 +58,15 @@ export function AiFormCard({ form, onRestart }: AiFormCardProps) {
     )
   }
 
+  // Lines that issue goods (no descriptor: the stock issue form) cannot be saved above the available stock, so the
+  // button waits until every row fits instead of sending a request the backend will refuse.
+  const overStockCount = descriptor
+    ? 0
+    : values.lines.filter((line) => exceedsAiFormLineAvailable(line)).length
+  const overStockReason =
+    overStockCount > 0
+      ? `Còn ${overStockCount} dòng vượt tồn khả dụng. Giảm số lượng để lập bản nháp.`
+      : null
   const labelOf = (key: AiFormFieldKey) =>
     form.fields.find((field) => field.key === key)?.label ?? ''
   const partnerKey = descriptor?.partner.key ?? 'recipient'
@@ -145,6 +155,7 @@ export function AiFormCard({ form, onRestart }: AiFormCardProps) {
         onBack={() => dispatch({ type: 'goToStep', step: 1 })}
         onNext={goNext}
         onSubmit={submit}
+        submitBlockedReason={overStockReason}
       />
     </section>
   )

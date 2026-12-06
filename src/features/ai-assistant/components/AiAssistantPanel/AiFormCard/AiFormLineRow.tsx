@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import type { AiFormLine } from '../../../schemas/ai-form-card.schema'
 import {
   type AiFormLineErrors,
+  describeAiFormLineShortage,
   displayAiQuantity,
   exceedsAiFormLineAvailable,
   getAiFormLineBaseQuantity,
@@ -169,9 +170,7 @@ export function AiFormLineRow({
         </p>
       ) : null}
       {showsStock && product && hasQuantity && exceedsAiFormLineAvailable(line) ? (
-        <p className="text-warning text-xs">
-          Vượt tồn khả dụng: bản nháp sẽ không được lưu với số lượng này. Hãy giảm số lượng.
-        </p>
+        <p className="text-warning text-xs">{describeAiFormLineShortage(line)}</p>
       ) : null}
     </div>
   )
