@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { AiFormLine } from '../schemas/ai-form-card.schema'
 import {
+  describeAiFormLineShortage,
   displayAiQuantity,
   exceedsAiFormLineAvailable,
   getAiFormLineBaseQuantity,
@@ -156,6 +157,21 @@ describe('base quantity and availability', () => {
   it('flags a line above the available base quantity', () => {
     expect(exceedsAiFormLineAvailable(pinLine('33', HOP))).toBe(false)
     expect(exceedsAiFormLineAvailable(pinLine('34', HOP))).toBe(true)
+  })
+
+  it('spells out the shortage with what was asked, what is available and the most allowed', () => {
+    expect(describeAiFormLineShortage(pinLine('300'))).toBe(
+      'Vượt tồn khả dụng: cần 300 Cái, khả dụng 267 Cái, thiếu 33 Cái. Hãy giảm số lượng (tối đa 267 Cái).'
+    )
+    expect(describeAiFormLineShortage(pinLine('34', HOP))).toBe(
+      'Vượt tồn khả dụng: cần 34 Hộp = 272 Cái, khả dụng 267 Cái, thiếu 5 Cái. ' +
+        'Hãy giảm số lượng (tối đa 33 Hộp hoặc 267 Cái).'
+    )
+  })
+
+  it('says nothing about a line within stock', () => {
+    expect(describeAiFormLineShortage(pinLine('267'))).toBeNull()
+    expect(describeAiFormLineShortage(pinLine('33', HOP))).toBeNull()
   })
 
   it('does not flag a line equal to the available quantity because of float error', () => {
