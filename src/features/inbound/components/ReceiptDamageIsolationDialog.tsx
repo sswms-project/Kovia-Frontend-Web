@@ -1,6 +1,7 @@
 'use client'
 
 import { Controller } from 'react-hook-form'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -48,89 +49,96 @@ export function ReceiptDamageIsolationDialog({
               không thực hiện trả hàng, sửa chữa hay tiêu hủy.
             </DialogDescription>
           </DialogHeader>
-          <label className="space-y-1">
-            Hàng hỏng cần cách biệt
-            <NativeSelect {...register('goodsReceiptItemId')} disabled={busy}>
-              <NativeSelectOption value="">Chọn sản phẩm</NativeSelectOption>
-              {state.target?.items
-                .filter((item) => (item.remainingDamageIsolationQuantity ?? 0) > 0)
-                .map((item) => (
-                  <NativeSelectOption key={item.id} value={item.id}>
-                    {item.productSKU} · còn{' '}
-                    {formatQuantity(item.remainingDamageIsolationQuantity ?? 0)} {item.baseUnitName}
-                  </NativeSelectOption>
-                ))}
-            </NativeSelect>
-          </label>
-          <ReceivingLocationPicker state={state.location} disabled={busy} />
-          <label className="space-y-1">
-            Số lượng thực tế đã cách biệt
-            <Input
-              type="number"
-              step="any"
-              min="0"
-              disabled={busy}
-              {...register('quantity', { valueAsNumber: true })}
-            />
-          </label>
-          <label className="space-y-1">
-            Mã vị trí thực tế
-            <Input
-              autoComplete="off"
-              spellCheck={false}
-              className="h-11 font-mono text-base sm:h-8 sm:text-sm"
-              disabled={busy}
-              {...register('confirmedSlotCode')}
-            />
-          </label>
-          <CameraScanControl
-            key={state.location.selected?.id ?? 'no-location'}
-            label="Mã vị trí cách biệt"
-            disabled={busy || state.discard || !state.target}
-            mode="single"
-            pausedMessage={
-              !state.location.selected ? 'Chọn vị trí cách biệt trước khi quét mã.' : undefined
-            }
-            onCode={(code) => {
-              state.form.setValue('confirmedSlotCode', code.trim(), {
-                shouldDirty: true,
-                shouldValidate: true,
-              })
-              return true
-            }}
-          />
-          <Controller
-            control={control}
-            name="physicallySeparated"
-            render={({ field }) => (
-              <label className="flex items-start gap-2">
-                <Checkbox
-                  checked={field.value}
-                  onCheckedChange={(value) => field.onChange(value === true)}
-                  disabled={busy}
-                />
-                Tôi xác nhận đã chuyển hàng hỏng sang vị trí riêng
-              </label>
-            )}
-          />
-          {Object.entries(errors).map(([name, error]) => (
-            <p key={name} role="alert" className="text-destructive text-sm">
-              {error.message}
-            </p>
-          ))}
-          <DialogFooter>
-            <Button variant="outline" disabled={busy} onClick={state.close}>
-              Đóng
-            </Button>
-            <Button
-              disabled={busy}
-              onClick={() => {
-                void state.confirm()
+          {state.recovery && <FormDraftNotice draft={state.recovery} />}
+          <fieldset
+            className="min-w-0 space-y-3"
+            disabled={busy || (!!state.recovery && state.recovery.phase !== 'ready')}
+          >
+            <label className="space-y-1">
+              Hàng hỏng cần cách biệt
+              <NativeSelect {...register('goodsReceiptItemId')} disabled={busy}>
+                <NativeSelectOption value="">Chọn sản phẩm</NativeSelectOption>
+                {state.target?.items
+                  .filter((item) => (item.remainingDamageIsolationQuantity ?? 0) > 0)
+                  .map((item) => (
+                    <NativeSelectOption key={item.id} value={item.id}>
+                      {item.productSKU} · còn{' '}
+                      {formatQuantity(item.remainingDamageIsolationQuantity ?? 0)}{' '}
+                      {item.baseUnitName}
+                    </NativeSelectOption>
+                  ))}
+              </NativeSelect>
+            </label>
+            <ReceivingLocationPicker state={state.location} disabled={busy} />
+            <label className="space-y-1">
+              Số lượng thực tế đã cách biệt
+              <Input
+                type="number"
+                step="any"
+                min="0"
+                disabled={busy}
+                {...register('quantity', { valueAsNumber: true })}
+              />
+            </label>
+            <label className="space-y-1">
+              Mã vị trí thực tế
+              <Input
+                autoComplete="off"
+                spellCheck={false}
+                className="h-11 font-mono text-base sm:h-8 sm:text-sm"
+                disabled={busy}
+                {...register('confirmedSlotCode')}
+              />
+            </label>
+            <CameraScanControl
+              key={state.location.selected?.id ?? 'no-location'}
+              label="Mã vị trí cách biệt"
+              disabled={busy || state.discard || !state.target}
+              mode="single"
+              pausedMessage={
+                !state.location.selected ? 'Chọn vị trí cách biệt trước khi quét mã.' : undefined
+              }
+              onCode={(code) => {
+                state.form.setValue('confirmedSlotCode', code.trim(), {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+                return true
               }}
-            >
-              Xác nhận cách biệt
-            </Button>
-          </DialogFooter>
+            />
+            <Controller
+              control={control}
+              name="physicallySeparated"
+              render={({ field }) => (
+                <label className="flex items-start gap-2">
+                  <Checkbox
+                    checked={field.value}
+                    onCheckedChange={(value) => field.onChange(value === true)}
+                    disabled={busy}
+                  />
+                  Tôi xác nhận đã chuyển hàng hỏng sang vị trí riêng
+                </label>
+              )}
+            />
+            {Object.entries(errors).map(([name, error]) => (
+              <p key={name} role="alert" className="text-destructive text-sm">
+                {error.message}
+              </p>
+            ))}
+            <DialogFooter>
+              <Button variant="outline" disabled={busy} onClick={state.close}>
+                Đóng
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  void state.confirm()
+                }}
+              >
+                Xác nhận cách biệt
+              </Button>
+            </DialogFooter>
+          </fieldset>
         </DialogContent>
       </Dialog>
       <Dialog open={state.discard} onOpenChange={state.setDiscard}>
@@ -145,7 +153,12 @@ export function ReceiptDamageIsolationDialog({
             <Button variant="outline" onClick={() => state.setDiscard(false)}>
               Tiếp tục nhập
             </Button>
-            <Button onClick={state.discardChanges}>Bỏ thay đổi</Button>
+            {state.recovery?.phase === 'ready' && (
+              <Button variant="outline" onClick={() => void state.keepAndClose()}>
+                Giữ nội dung và đóng
+              </Button>
+            )}
+            <Button onClick={() => void state.discardChanges()}>Bỏ thay đổi</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

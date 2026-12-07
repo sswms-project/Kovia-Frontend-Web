@@ -51,6 +51,7 @@ import {
   useTransferPutAwayRulesQuery,
 } from '../hooks/use-transfer-putaway-plan'
 import { useTransferPutAwayForm } from '../hooks/use-transfer-putaway-form'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import {
   useTransferPutAwaySheetQuery,
   useResumeTransferPutAwayMutation,
@@ -382,6 +383,7 @@ export default function TransferPutAwayPage({
             </>
           ) : sheet ? (
             <>
+              {putAway.contentDraft && <FormDraftNotice draft={putAway.contentDraft} />}
               <TransferPutAwayStatus sheet={sheet} remaining={remaining} canResume={canResume}>
                 {canResume && (
                   <Button className="min-h-11" disabled={busy} onClick={() => void resumePutAway()}>

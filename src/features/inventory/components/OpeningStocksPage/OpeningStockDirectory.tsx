@@ -8,6 +8,15 @@ import {
 
 import type { ReactNode } from 'react'
 import { useId, useRef, useState } from 'react'
+import { useWatch } from 'react-hook-form'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { useAuthStore } from '@/stores/auth.store'
+import { axiosClient } from '@/lib/axios'
+import { logger } from '@/lib/logger'
+import { toast } from 'sonner'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
+import { openingStockContentSchema } from '../../schemas/opening-stock-content.schema'
+import { isOpeningStockRejected } from '../../utils/opening-stock-operation'
 import Link from 'next/link'
 import { BusinessCodeField } from '@/components/forms/BusinessCodeField'
 import { ClickableTableRow } from '@/components/operations/ClickableTableRow'
@@ -181,8 +190,31 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
   )
   const [reason, setReason] = useState('')
   const [selfApprovalAcknowledged, setSelfApprovalAcknowledged] = useState(false)
-  const [draftLines, setDraftLines] = useState<OpeningStockDraftLine[]>([])
+  const draftLines = useWatch({ control: props.form.control, name: 'localDraftLines' }) ?? []
+  const setDraftLines = (
+    next: OpeningStockDraftLine[] | ((current: OpeningStockDraftLine[]) => OpeningStockDraftLine[])
+  ) => {
+    props.form.setValue(
+      'localDraftLines',
+      typeof next === 'function' ? next(props.form.getValues('localDraftLines') ?? []) : next,
+      { shouldDirty: true }
+    )
+  }
   const [editItem, setEditItem] = useState<OpeningStockRecord | null>(null)
+  const draftUser = useAuthStore((state) => state.user)
+  const contentDraft = useFormDraft({
+    form: props.form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'opening-stock',
+      editItem?.id ?? 'new',
+    ]),
+    version: editItem?.version ?? 'create-v1',
+    enabled: createOpen && !!draftUser && (editItem ? !!editItem.version : props.canCreate),
+    parse: (value) => openingStockContentSchema.parse(value),
+  })
   const [chosenProduct, setChosenProduct] = useState<
     OpeningStockDirectoryProps['productOptions'][number] | null
   >(null)
@@ -356,7 +388,10 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
   async function create(values: CreateOpeningStockFormValues) {
     if (!validateLineUnit()) return
     const lines = [...draftLines, toDraftLine(values)]
+    if (!(props.isCreateUncertain && contentDraft.phase === 'pending'))
+      await contentDraft.beforeSubmit('CreateOpeningStock')
     await props.onCreate(values, lines)
+    await contentDraft.confirmed()
     setDraftLines([])
     setCreateOpen(false)
   }
@@ -394,7 +429,9 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
     }
     if (editItem) {
       if (draftLines.length === 0) return
+      await contentDraft.beforeSubmit('UpdateOpeningStock')
       await props.onUpdate(editItem, draftLines)
+      await contentDraft.confirmed()
       setDraftLines([])
       setEditItem(null)
       setCreateOpen(false)
@@ -411,7 +448,10 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
       'evidenceFile',
     ])
     if (!commonFieldsValid) return
+    if (!(props.isCreateUncertain && contentDraft.phase === 'pending'))
+      await contentDraft.beforeSubmit('CreateOpeningStock')
     await props.onCreate(props.form.getValues(), draftLines)
+    await contentDraft.confirmed()
     setDraftLines([])
     setCreateOpen(false)
   }
@@ -420,7 +460,9 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
     saveLock.current = true
     try {
       await saveDraft()
-    } catch {
+    } catch (error) {
+      if (!props.isCreateUncertain && isOpeningStockRejected(error))
+        await contentDraft.rejected().catch(logger.error)
       /* The page reports the error; keep all unsaved rows in this dialog. */
     } finally {
       saveLock.current = false
@@ -482,6 +524,7 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
       }))
     )
     props.form.reset({
+      localDraftLines: props.form.getValues('localDraftLines'),
       code: item.code,
       enteredUnitId: '',
       warehouseId: item.warehouseId,
@@ -783,11 +826,12 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
         onOpenChange={(open) => {
           if (mapWarehouseId || props.isPending || props.isCreateUncertain || saveLock.current)
             return
-          setCreateOpen(open)
-          if (!open) {
-            setDraftLines([])
-            setEditItem(null)
-          }
+          if (!open)
+            navigation.requestDiscard(() => {
+              setCreateOpen(false)
+              setEditItem(null)
+            })
+          else setCreateOpen(true)
         }}
       >
         <DialogContent
@@ -820,6 +864,10 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
               Thêm các dòng kiểm đếm thuộc cùng một kho trước khi lưu chứng từ.
             </DialogDescription>
           </DialogHeader>
+          <FormDraftNotice draft={contentDraft} />
+          <p className="text-muted-foreground text-xs">
+            Nội dung được lưu trên trình duyệt này; tệp đính kèm cần chọn lại khi khôi phục.
+          </p>
           <form
             noValidate
             data-scrollbar="slim"
@@ -829,7 +877,12 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
               void createDraft()
             }}
           >
-            <fieldset disabled={props.isPending || props.isCreateUncertain} className="grid gap-3">
+            <fieldset
+              disabled={
+                props.isPending || props.isCreateUncertain || contentDraft.phase !== 'ready'
+              }
+              className="grid gap-3"
+            >
               {/* Explicit breakpoint grids need no size container; containment can collapse fields after a line reset. */}
               <FieldGroup className="bg-card [container-type:normal] grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
                 <BusinessCodeField
@@ -1244,9 +1297,10 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
                   type="button"
                   variant="outline"
                   onClick={() => {
-                    setCreateOpen(false)
-                    setDraftLines([])
-                    setEditItem(null)
+                    navigation.requestDiscard(() => {
+                      setCreateOpen(false)
+                      setEditItem(null)
+                    })
                   }}
                 >
                   Hủy
@@ -1333,7 +1387,28 @@ export function OpeningStockDirectory(props: OpeningStockDirectoryProps) {
         onOpenChange={(open) => {
           if (!open) navigation.cancelDiscard()
         }}
-        onDiscard={navigation.confirmDiscard}
+        onKeep={() => {
+          if (contentDraft.phase === 'pending') {
+            navigation.confirmDiscard()
+            return
+          }
+          void contentDraft
+            .keep()
+            .then(navigation.confirmDiscard)
+            .catch((error) => {
+              logger.error(error)
+              toast.error('Chưa lưu được nội dung trên trình duyệt.')
+            })
+        }}
+        onDiscard={() => {
+          void contentDraft
+            .discard()
+            .then(navigation.confirmDiscard)
+            .catch((error) => {
+              logger.error(error)
+              toast.error('Chưa bỏ được bản lưu.')
+            })
+        }}
       />
       <Dialog
         open={Boolean(reviewItem)}

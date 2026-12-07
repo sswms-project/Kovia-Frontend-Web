@@ -9,6 +9,14 @@ import { formatInventoryLocation } from '@/features/inventory/utils/inventory-fo
 import { useSaveReturnDocument } from '@/hooks/use-return-document-editing'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { getApiErrorMessage } from '@/lib/api-error'
+import { isApiErrorResponse } from '@/lib/api-error'
+import { axiosClient } from '@/lib/axios'
+import { logger } from '@/lib/logger'
+import { useAuthStore } from '@/stores/auth.store'
+import { useMeQuery } from '@/features/auth/hooks/use-auth'
+import { P } from '@/config/permissionCodes'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { supplierReturnContentSchema } from '../schemas/supplier-return-content.schema'
 import {
   createSupplierReturnSchema,
   type CreateSupplierReturnFormValues,
@@ -92,6 +100,27 @@ export function useSupplierReturnCreateDialog({
     form,
     stocks: stocksQuery.data?.items,
   })
+  const draftUser = useAuthStore((state) => state.user)
+  const meQuery = useMeQuery()
+  const persistenceEnabled =
+    isOpen &&
+    !!draftUser &&
+    !searchParams.get(AI_DRAFT_SEARCH_PARAM) &&
+    (!!editingDocument?.allowedActions?.includes('Update') ||
+      !!meQuery.data?.permissions.includes(P.SUPPLIER_RETURNS_CREATE))
+  const contentDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'supplier-return',
+      editingDocument?.id ?? 'new',
+    ]),
+    version: editingDocument?.version ?? 'create-v1',
+    enabled: persistenceEnabled,
+    parse: (value) => supplierReturnContentSchema.parse(value),
+  })
 
   function navigate(query: Record<string, string>) {
     const params = new URLSearchParams(searchParams.toString())
@@ -112,8 +141,17 @@ export function useSupplierReturnCreateDialog({
     navigate({ create: '1' })
   }
 
-  function closeCreate() {
+  async function closeCreate(saved = false) {
     if (createMutation.isPending || saveMutation.isPending) return
+    if (!saved && persistenceEnabled && contentDraft.phase === 'ready' && form.formState.isDirty) {
+      try {
+        await contentDraft.keep()
+      } catch (error) {
+        logger.error(error)
+        toast.error('Chưa lưu được nội dung nhập dở.')
+        return
+      }
+    }
     codeSuggestion.reset()
     form.reset(EMPTY_CREATE_VALUES)
     setStockSearch('')
@@ -146,6 +184,10 @@ export function useSupplierReturnCreateDialog({
 
   async function create(values: CreateSupplierReturnFormValues) {
     try {
+      if (persistenceEnabled)
+        await contentDraft.beforeSubmit(
+          editingDocument ? 'SaveSupplierReturn' : 'CreateSupplierReturn'
+        )
       const content = {
         warehouseId: values.warehouseId,
         supplierId: values.supplierId,
@@ -173,8 +215,16 @@ export function useSupplierReturnCreateDialog({
         aiDraft.complete(created.data)
         toast.success('Đã lập phiếu trả hàng NCC và giữ tồn.')
       }
-      closeCreate()
+      if (persistenceEnabled) await contentDraft.confirmed()
+      await closeCreate(true)
     } catch (error) {
+      if (
+        persistenceEnabled &&
+        isApiErrorResponse(error) &&
+        [400, 403, 404, 409, 422, 429].includes(error.statusCode)
+      )
+        await contentDraft.rejected()
+      logger.error(error)
       const message = getApiErrorMessage(error, 'Không thể lập phiếu trả hàng NCC.')
       if (!editingDocument && message.startsWith('Mã '))
         form.setError('supplierReturnCode', { type: 'server', message })
@@ -196,6 +246,7 @@ export function useSupplierReturnCreateDialog({
         ? { isLoading: aiDraft.isLoading, error: aiDraft.error }
         : null,
     dialogProps: {
+      recovery: persistenceEnabled ? contentDraft : undefined,
       codeSuggestionStatus: codeSuggestion.status,
       onCodeChange: codeSuggestion.onChange,
       isEditing: Boolean(editingDocument),
@@ -244,7 +295,7 @@ export function useSupplierReturnCreateDialog({
       stockPageCount: Math.max(1, Math.ceil((stocksQuery.data?.totalCount ?? 0) / STOCK_PAGE_SIZE)),
       onStockPageChange: (page: number) => setStockPaging({ key: stockPageKey, page }),
       onOpenChange: (open: boolean) => {
-        if (!open) closeCreate()
+        if (!open) void closeCreate()
       },
       onSubmit: (values: CreateSupplierReturnFormValues) => void create(values),
     },

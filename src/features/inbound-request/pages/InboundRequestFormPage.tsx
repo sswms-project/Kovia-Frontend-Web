@@ -26,6 +26,10 @@ import {
   OperationalLoadingState,
 } from '@/components/operations/OperationalState'
 import { logger } from '@/lib/logger'
+import { axiosClient } from '@/lib/axios'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
+import { inboundRequestDraftSchema } from '../schemas/inbound-request-draft.schema'
 import { USER_ROLES } from '@/config/roles'
 import { P } from '@/config/permissionCodes'
 import { useMeQuery } from '@/features/auth/hooks/use-auth'
@@ -105,6 +109,7 @@ export default function InboundRequestFormPage({
   const canAssign = Boolean(meQuery.data?.permissions.includes(P.GOODS_RECEIPTS_CREATE))
   const hydratedInboundRequestId = useRef<string | null>(null)
   const editingVersion = useRef('')
+  const [contentSnapshot, setContentSnapshot] = useState({ id: '', version: '' })
   const createdInboundRequestId = useRef<string | null>(null)
   const [warehouseSearchText, setWarehouseSearchText] = useState('')
   const [supplierSearchText, setSupplierSearchText] = useState('')
@@ -153,6 +158,30 @@ export default function InboundRequestFormPage({
   const unitsQuery = useUnitsQuery(true, RECORD_STATUS.Active)
   const detailQuery = useInboundRequestQuery(inboundRequestId ?? '')
   const actionsQuery = useInboundRequestAllowedActionsQuery(inboundRequestId ?? '')
+  const draftUser = useAuthStore((state) => state.user)
+  const localDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'inbound-request',
+      inboundRequestId ?? 'new',
+    ]),
+    version: isEditing
+      ? contentSnapshot.id === inboundRequestId
+        ? contentSnapshot.version
+        : (detailQuery.data?.version ?? '')
+      : 'create-v1',
+    enabled:
+      !!draftUser &&
+      meQuery.isSuccess &&
+      !aiDraftId &&
+      (isEditing
+        ? !!detailQuery.data && !!actionsQuery.data?.allowedActions.includes('Update')
+        : !!meQuery.data?.permissions.includes(P.INBOUND_REQUESTS_CREATE)),
+    parse: (values) => inboundRequestDraftSchema.parse(values),
+  })
   const canSaveAndSelfApprove =
     actionsQuery.data?.allowedActions.includes('UpdateAndSelfApprove') ?? false
   const nextCodeQuery = useNextInboundRequestCodeQuery(!isEditing, codeSessionKey)
@@ -261,6 +290,7 @@ export default function InboundRequestFormPage({
     })
     hydratedInboundRequestId.current = detail.id
     editingVersion.current = detail.version
+    setContentSnapshot({ id: detail.id, version: detail.version })
     codeForm.reset({ inboundRequestCode: detail.inboundRequestCode, reason: '' })
   }, [detailQuery.data, form, codeForm])
 
@@ -290,6 +320,8 @@ export default function InboundRequestFormPage({
     const autoApproved = shouldSubmit && (savedId ? canSaveAndSelfApprove : isOwner)
     try {
       const request = toInboundRequestSaveRequest(values, detailQuery.data?.expectedDate)
+      if (!aiDraftId)
+        await localDraft.beforeSubmit(savedId ? 'UpdateInboundRequest' : 'CreateInboundRequest')
       if (savedId) {
         await updateMutation.mutateAsync({
           inboundRequestId: savedId,
@@ -317,6 +349,7 @@ export default function InboundRequestFormPage({
         createdInboundRequestId.current = savedId
         aiDraft.complete(savedId)
       }
+      if (!aiDraftId) await localDraft.confirmed()
       if (
         shouldSubmit &&
         savedId &&
@@ -324,7 +357,9 @@ export default function InboundRequestFormPage({
         (!isEditing || detailQuery.data?.status === 'Draft')
       ) {
         try {
+          if (!aiDraftId) await localDraft.beforeSubmit('SubmitInboundRequest')
           await submitMutation.mutateAsync(savedId)
+          if (!aiDraftId) await localDraft.confirmed()
         } catch (error) {
           logApiError(error)
           toast.warning('Đã lưu nháp. Chưa gửi duyệt.', {
@@ -350,6 +385,9 @@ export default function InboundRequestFormPage({
         router.replace(APP_ROUTES.inboundRequestDetail(savedId) as Route)
       }
     } catch (error) {
+      if (isApiErrorResponse(error) && [400, 403, 404, 409, 422, 429].includes(error.statusCode)) {
+        if (!aiDraftId) await localDraft.rejected().catch(logApiError)
+      }
       if (isApiErrorResponse(error) && error.statusCode >= 400 && error.statusCode < 500)
         logger.warn(formatApiError(error))
       else logger.error(formatApiError(error))
@@ -549,81 +587,107 @@ export default function InboundRequestFormPage({
 
   return (
     <>
-      <InboundRequestForm
-        codeDescription={!isEditing ? 'Mã được gợi ý, có thể chỉnh sửa.' : undefined}
-        codeSuggestionStatus={
-          !isEditing
-            ? nextCodeQuery.isFetching
-              ? 'loading'
-              : nextCodeQuery.isError
-                ? 'error'
-                : 'ready'
-            : undefined
-        }
-        onCodeChange={codeSuggestion.markEdited}
-        isApprovedEdit={isEditing && detail?.status !== 'Draft'}
-        title={
-          isEditing
-            ? `Chỉnh sửa ${detailQuery.data?.inboundRequestCode ?? 'yêu cầu nhập kho'}`
-            : 'Tạo yêu cầu nhập kho'
-        }
-        notice={
-          aiDraftId && !isEditing ? (
-            <AiDraftPrefillNotice isLoading={aiDraft.isLoading} error={aiDraft.error} />
-          ) : null
-        }
-        autoApprove={isOwner && (!isEditing || canSaveAndSelfApprove)}
-        form={form}
-        fields={fieldArray.fields}
-        warehouseOptions={warehouseOptions}
-        canAssign={canAssign}
-        staffOptions={mergeLookupOptions(
-          (staffQuery.data ?? []).map((staff) => ({
-            value: staff.id,
-            label: `${staff.fullName} · ${staff.email}`,
-          })),
-          detail?.receivingAssignedTo && selectedWarehouseId === detail.warehouseId
-            ? [
-                {
-                  value: detail.receivingAssignedTo,
-                  label: detail.receivingAssignedToName ?? 'Nhân viên hiện tại',
-                },
-              ]
-            : []
-        )}
-        isStaffLoading={staffQuery.isFetching}
-        isStaffError={staffQuery.isError}
-        onRetryStaff={() => void staffQuery.refetch()}
-        supplierOptions={supplierOptions}
-        productOptions={productOptions}
-        productsById={productsById}
-        conversionsByProductId={conversionsByProductId}
-        units={unitsQuery.data ?? []}
-        isUnitLoading={lookupIsLoading}
-        isUnitError={lookupIsError}
-        onRetryUnits={retryProductDetails}
-        isWarehouseSearchLoading={warehousesQuery.isFetching}
-        isSupplierSearchLoading={suppliersQuery.isFetching}
-        isProductSearchLoading={productsQuery.isFetching}
-        isPending={isPending || lookupIsLoading || lookupIsError}
-        disablePastDates={!isEditing}
-        onAddLine={() => fieldArray.append(EMPTY_LINE)}
-        onRemoveLine={fieldArray.remove}
-        onCancel={handleCancel}
-        onSaveDraft={() => void form.handleSubmit((values) => save(values, false))()}
-        onSaveAndSubmit={() =>
-          void form.handleSubmit((values) =>
-            canSaveAndSelfApprove ? setConfirmSelfApproval(true) : save(values, true)
-          )()
-        }
-        onWarehouseSearchChange={setWarehouseSearchText}
-        onSupplierSearchChange={setSupplierSearchText}
-        onProductSearchChange={onProductSearchChange}
-      />
+      {!aiDraftId && <FormDraftNotice draft={localDraft} />}
+      <fieldset className="contents" disabled={!aiDraftId && localDraft.phase !== 'ready'}>
+        <InboundRequestForm
+          codeDescription={!isEditing ? 'Mã được gợi ý, có thể chỉnh sửa.' : undefined}
+          codeSuggestionStatus={
+            !isEditing
+              ? nextCodeQuery.isFetching
+                ? 'loading'
+                : nextCodeQuery.isError
+                  ? 'error'
+                  : 'ready'
+              : undefined
+          }
+          onCodeChange={codeSuggestion.markEdited}
+          isApprovedEdit={isEditing && detail?.status !== 'Draft'}
+          title={
+            isEditing
+              ? `Chỉnh sửa ${detailQuery.data?.inboundRequestCode ?? 'yêu cầu nhập kho'}`
+              : 'Tạo yêu cầu nhập kho'
+          }
+          notice={
+            aiDraftId && !isEditing ? (
+              <AiDraftPrefillNotice isLoading={aiDraft.isLoading} error={aiDraft.error} />
+            ) : null
+          }
+          autoApprove={isOwner && (!isEditing || canSaveAndSelfApprove)}
+          form={form}
+          fields={fieldArray.fields}
+          warehouseOptions={warehouseOptions}
+          canAssign={canAssign}
+          staffOptions={mergeLookupOptions(
+            (staffQuery.data ?? []).map((staff) => ({
+              value: staff.id,
+              label: `${staff.fullName} · ${staff.email}`,
+            })),
+            detail?.receivingAssignedTo && selectedWarehouseId === detail.warehouseId
+              ? [
+                  {
+                    value: detail.receivingAssignedTo,
+                    label: detail.receivingAssignedToName ?? 'Nhân viên hiện tại',
+                  },
+                ]
+              : []
+          )}
+          isStaffLoading={staffQuery.isFetching}
+          isStaffError={staffQuery.isError}
+          onRetryStaff={() => void staffQuery.refetch()}
+          supplierOptions={supplierOptions}
+          productOptions={productOptions}
+          productsById={productsById}
+          conversionsByProductId={conversionsByProductId}
+          units={unitsQuery.data ?? []}
+          isUnitLoading={lookupIsLoading}
+          isUnitError={lookupIsError}
+          onRetryUnits={retryProductDetails}
+          isWarehouseSearchLoading={warehousesQuery.isFetching}
+          isSupplierSearchLoading={suppliersQuery.isFetching}
+          isProductSearchLoading={productsQuery.isFetching}
+          isPending={isPending || lookupIsLoading || lookupIsError}
+          disablePastDates={!isEditing}
+          onAddLine={() => fieldArray.append(EMPTY_LINE)}
+          onRemoveLine={fieldArray.remove}
+          onCancel={handleCancel}
+          onSaveDraft={() => void form.handleSubmit((values) => save(values, false))()}
+          onSaveAndSubmit={() =>
+            void form.handleSubmit((values) =>
+              canSaveAndSelfApprove ? setConfirmSelfApproval(true) : save(values, true)
+            )()
+          }
+          onWarehouseSearchChange={setWarehouseSearchText}
+          onSupplierSearchChange={setSupplierSearchText}
+          onProductSearchChange={onProductSearchChange}
+        />
+      </fieldset>
       <UnsavedChangesDialog
         open={showLeaveDialog}
         onOpenChange={setShowLeaveDialog}
-        onDiscard={leavePage}
+        onKeep={
+          !aiDraftId
+            ? () => {
+                void localDraft
+                  .keep()
+                  .then(leavePage)
+                  .catch((error) => {
+                    logApiError(error)
+                    toast.error(getApiErrorMessage(error))
+                  })
+              }
+            : undefined
+        }
+        onDiscard={() => {
+          if (aiDraftId) leavePage()
+          else
+            void localDraft
+              .discard()
+              .then(leavePage)
+              .catch((error) => {
+                logApiError(error)
+                toast.error(getApiErrorMessage(error))
+              })
+        }}
       />
       <AlertDialog open={confirmSelfApproval} onOpenChange={setConfirmSelfApproval}>
         <AlertDialogContent>

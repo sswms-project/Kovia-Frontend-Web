@@ -13,6 +13,13 @@ import { useForm, useWatch } from 'react-hook-form'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { logger } from '@/lib/logger'
+import { axiosClient } from '@/lib/axios'
+import { useAuthStore } from '@/stores/auth.store'
+import { useMeQuery } from '@/features/auth/hooks/use-auth'
+import { P } from '@/config/permissionCodes'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
+import { cycleCountContentSchema } from '../schemas/cycle-count-content.schema'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import {
   useFetchAllInventoryMutation,
@@ -81,6 +88,26 @@ export default function CreateCycleCountPage({
       purpose: '',
       dueDate: '',
     },
+  })
+  const draftUser = useAuthStore((state) => state.user)
+  const meQuery = useMeQuery()
+  const localDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'cycle-count-create',
+      cycleCountId || 'new',
+    ]),
+    version: editingSnapshot?.version ?? detail.data?.version ?? 'create-v1',
+    enabled:
+      !!draftUser &&
+      meQuery.isSuccess &&
+      (cycleCountId
+        ? !!actions.data?.allowedActions.includes('Update') && !!editingSnapshot
+        : !!meQuery.data?.permissions.includes(P.CYCLE_COUNTS_CREATE)),
+    parse: (value) => cycleCountContentSchema.parse(value),
   })
   const codeSuggestion = useCodeSuggestion({
     active: !cycleCountId,
@@ -235,15 +262,20 @@ export default function CreateCycleCountPage({
           toast.error('Phiếu không còn được phép sửa. Vui lòng tải lại.')
           return
         }
+        await localDraft.beforeSubmit('UpdateCycleCount')
         await update.mutateAsync({ id: cycleCountId, expectedVersion, request })
+        await localDraft.confirmed()
         toast.success('Đã cập nhật phiếu kiểm kê.')
         router.push(APP_ROUTES.cycleCountDetail(cycleCountId))
         return
       }
+      await localDraft.beforeSubmit('CreateCycleCount')
       const response = await mutation.mutateAsync(request)
+      await localDraft.confirmed()
       toast.success('Đã tạo phiếu kiểm kê.')
       if (mode === 'saveAndAdd') {
         form.reset({ ...values, code: '', items: [], purpose: '', dueDate: '' })
+        localDraft.retry()
         codeSuggestion.resetSession()
         setCodeSession((current) => current + 1)
         setInventoryPage(1)
@@ -251,6 +283,10 @@ export default function CreateCycleCountPage({
       }
       router.push(APP_ROUTES.cycleCountDetail(response.data))
     } catch (error) {
+      const status =
+        error && typeof error === 'object' && 'statusCode' in error ? Number(error.statusCode) : 0
+      if ([400, 403, 404, 409, 422, 429].includes(status))
+        await localDraft.rejected().catch(logger.error)
       logger.error(error)
       toast.error(getApiErrorMessage(error, 'Không thể lưu phiếu kiểm kê.'))
     }
@@ -279,52 +315,75 @@ export default function CreateCycleCountPage({
 
   return (
     <>
-      <CreateCycleCountForm
-        onCancel={(event) => {
-          if (!form.formState.isDirty) return
-          event.preventDefault()
-          setIsDiscardOpen(true)
-        }}
-        form={form}
-        editingDocument={cycleCountId ? editingSnapshot : undefined}
-        onCodeChange={codeSuggestion.markEdited}
-        codeSuggestionStatus={
-          nextCode.isFetching ? 'loading' : nextCode.isError ? 'error' : 'ready'
-        }
-        warehouses={warehouseOptions}
-        zones={zoneOptions}
-        racks={rackOptions}
-        staff={staffOptions}
-        categories={categoryOptions}
-        rackId={rackId}
-        categoryId={categoryId}
-        searchTerm={searchTerm}
-        inventory={inventory.data?.items ?? []}
-        inventoryPage={inventoryPage}
-        inventoryPageSize={inventoryPageSize}
-        inventoryTotalCount={inventory.data?.totalCount ?? 0}
-        isInventoryLoading={inventory.isLoading}
-        isSelectingAll={fetchAllInventory.isPending}
-        isPending={mutation.isPending || update.isPending}
-        onRackChange={setRackId}
-        onCategoryChange={setCategoryId}
-        onSearchTermChange={setSearchTerm}
-        onInventoryPageChange={setInventoryPage}
-        onInventoryPageSizeChange={(value) => {
-          setInventoryPageSize(value)
-          setInventoryPage(1)
-        }}
-        onSelectAllMatching={selectAllMatching}
-        onSubmit={submit}
-      />
+      <FormDraftNotice draft={localDraft} />
+      <fieldset className="contents" disabled={localDraft.phase !== 'ready'}>
+        <CreateCycleCountForm
+          onCancel={(event) => {
+            if (!form.formState.isDirty) return
+            event.preventDefault()
+            setIsDiscardOpen(true)
+          }}
+          form={form}
+          editingDocument={cycleCountId ? editingSnapshot : undefined}
+          onCodeChange={codeSuggestion.markEdited}
+          codeSuggestionStatus={
+            nextCode.isFetching ? 'loading' : nextCode.isError ? 'error' : 'ready'
+          }
+          warehouses={warehouseOptions}
+          zones={zoneOptions}
+          racks={rackOptions}
+          staff={staffOptions}
+          categories={categoryOptions}
+          rackId={rackId}
+          categoryId={categoryId}
+          searchTerm={searchTerm}
+          inventory={inventory.data?.items ?? []}
+          inventoryPage={inventoryPage}
+          inventoryPageSize={inventoryPageSize}
+          inventoryTotalCount={inventory.data?.totalCount ?? 0}
+          isInventoryLoading={inventory.isLoading}
+          isSelectingAll={fetchAllInventory.isPending}
+          isPending={mutation.isPending || update.isPending}
+          onRackChange={setRackId}
+          onCategoryChange={setCategoryId}
+          onSearchTermChange={setSearchTerm}
+          onInventoryPageChange={setInventoryPage}
+          onInventoryPageSizeChange={(value) => {
+            setInventoryPageSize(value)
+            setInventoryPage(1)
+          }}
+          onSelectAllMatching={selectAllMatching}
+          onSubmit={submit}
+        />
+      </fieldset>
       <UnsavedChangesDialog
         open={isDiscardOpen}
         onOpenChange={setIsDiscardOpen}
+        onKeep={() => {
+          void localDraft
+            .keep()
+            .then(() =>
+              router.push(
+                cycleCountId ? APP_ROUTES.cycleCountDetail(cycleCountId) : APP_ROUTES.cycleCounts
+              )
+            )
+            .catch((error) => {
+              logger.error(error)
+              toast.error('Chưa lưu được nội dung nhập dở.')
+            })
+        }}
         onDiscard={() => {
-          form.reset(form.getValues())
-          router.push(
-            cycleCountId ? APP_ROUTES.cycleCountDetail(cycleCountId) : APP_ROUTES.cycleCounts
-          )
+          void localDraft
+            .discard()
+            .then(() =>
+              router.push(
+                cycleCountId ? APP_ROUTES.cycleCountDetail(cycleCountId) : APP_ROUTES.cycleCounts
+              )
+            )
+            .catch((error) => {
+              logger.error(error)
+              toast.error('Chưa bỏ được bản lưu.')
+            })
         }}
       />
     </>

@@ -72,13 +72,18 @@ export default function CycleCountDetailPage({ cycleCountId }: { readonly cycleC
     finalize.isPending ||
     createVoucher.isPending ||
     cancel.isPending
-  async function perform(action: () => Promise<unknown>, message: string): Promise<boolean> {
+  async function perform(
+    action: () => Promise<unknown>,
+    message: string,
+    throwOnError = false
+  ): Promise<boolean> {
     try {
       await action()
       toast.success(message)
       return true
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Không thể hoàn tất thao tác.')
+      if (throwOnError) throw error
       return false
     }
   }
@@ -168,7 +173,8 @@ export default function CycleCountDetailPage({ cycleCountId }: { readonly cycleC
                 damageEvidenceIds: entry.damageEvidenceIds,
               })),
             }),
-          `Đã lưu ${entries.length} dòng kiểm kê.`
+          `Đã lưu ${entries.length} dòng kiểm kê.`,
+          true
         )
       }
       onStart={() =>

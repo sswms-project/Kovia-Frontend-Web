@@ -3,7 +3,8 @@
 import { Save, Send } from 'lucide-react'
 import { BusinessCodeField } from '@/components/forms/BusinessCodeField'
 import type { UseFormReturn } from 'react-hook-form'
-import type { ReactNode } from 'react'
+import type { ReactNode, ComponentProps } from 'react'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -29,6 +30,7 @@ import { ReceiveQuickActions } from './ReceiveQuickActions'
 import { clearExceptionReasonWhenNoIssue } from '../../utils/receipt-exception-note'
 
 interface ReceiveGoodsDialogProps {
+  readonly recovery?: ComponentProps<typeof FormDraftNotice>['draft']
   readonly receivingLocationField?: ReactNode
   readonly acceptanceFirst?: boolean
   readonly task: ReceivingTask | null
@@ -48,6 +50,7 @@ interface ReceiveGoodsDialogProps {
 }
 
 export function ReceiveGoodsDialog({
+  recovery,
   task,
   form,
   isPending,
@@ -104,8 +107,12 @@ export function ReceiveGoodsDialog({
               'Kiểm trước nhận: ghi riêng phần chấp nhận và phần từ chối bên giao giữ/mang về. Phần từ chối không vào tồn.'}
           </DialogDescription>
         </DialogHeader>
+        {recovery && <FormDraftNotice draft={recovery} />}
         {task ? (
-          <div className="flex flex-col gap-3">
+          <fieldset
+            disabled={isPending || (!!recovery && recovery.phase !== 'ready')}
+            className="flex min-w-0 flex-col gap-3"
+          >
             {receivingLocationField}
             <div className="bg-muted grid gap-3 border p-3 text-sm sm:grid-cols-2">
               <BusinessCodeField
@@ -431,13 +438,15 @@ export function ReceiveGoodsDialog({
                   </Button>
                 ))}
             <FieldError>{errors.lines?.root?.message ?? errors.lines?.message}</FieldError>
-          </div>
+          </fieldset>
         ) : null}
         <DialogFooter>
           <Button
             type="button"
             variant="outline"
-            disabled={isPending || hasBlockingQuantity}
+            disabled={
+              isPending || hasBlockingQuantity || (!!recovery && recovery.phase !== 'ready')
+            }
             onClick={onSaveDraft}
           >
             <Save aria-hidden="true" />
@@ -445,7 +454,9 @@ export function ReceiveGoodsDialog({
           </Button>
           <Button
             type="button"
-            disabled={isPending || hasBlockingQuantity}
+            disabled={
+              isPending || hasBlockingQuantity || (!!recovery && recovery.phase !== 'ready')
+            }
             onClick={onSaveAndSubmit}
           >
             <Send aria-hidden="true" />

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { dotNetGuidSchema } from '@/lib/dotnet-guid.schema'
 
 export const receiptDamageIsolationSchema = z.object({
+  localIsolationSlotId: z.string().optional(),
   goodsReceiptItemId: dotNetGuidSchema('Vui lòng chọn hàng hỏng.'),
   quantity: z
     .number({ error: 'Vui lòng nhập số lượng.' })

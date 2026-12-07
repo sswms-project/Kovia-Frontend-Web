@@ -10,7 +10,8 @@ import { warehouseTaskService } from '../services/warehouse-task.service'
 export function useRelocationDestinationPreview(
   form: UseFormReturn<CreateWarehouseRelocationFormValues>,
   fields: readonly FieldArrayWithId<CreateWarehouseRelocationFormValues, 'lines', 'id'>[],
-  enabled: boolean
+  enabled: boolean,
+  preserveChosenDestinations = false
 ) {
   const warehouseId = useWatch({ control: form.control, name: 'warehouseId' })
   const lines = useWatch({ control: form.control, name: 'lines' })
@@ -28,7 +29,10 @@ export function useRelocationDestinationPreview(
               key: field.id,
               sourceInventoryStockId: line.sourceInventoryStockId,
               quantity: line.quantity,
-              destinationSlotId: manual[manualKey(index)] ? line.proposedDestinationSlotId : null,
+              destinationSlotId:
+                manual[manualKey(index)] || preserveChosenDestinations
+                  ? line.proposedDestinationSlotId
+                  : null,
             },
           ]
         : []
@@ -60,7 +64,10 @@ export function useRelocationDestinationPreview(
         form.getValues(`lines.${index}.quantity`) !== line.quantity
       )
         continue
-      if (!manual[`${warehouseId}:${fields[index]?.id}:${line.sourceInventoryStockId}`])
+      if (
+        !manual[`${warehouseId}:${fields[index]?.id}:${line.sourceInventoryStockId}`] &&
+        !(preserveChosenDestinations && form.getValues(`lines.${index}.proposedDestinationSlotId`))
+      )
         form.setValue(`lines.${index}.proposedDestinationSlotId`, suggestion.slotId, {
           shouldValidate: true,
         })
@@ -76,6 +83,7 @@ export function useRelocationDestinationPreview(
     form,
     manual,
     warehouseId,
+    preserveChosenDestinations,
   ])
   return {
     resetManual: (index: number) => {

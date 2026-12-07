@@ -35,6 +35,15 @@ import { STAFF_DIRECTORY_KINDS } from '@/features/staff/types/staff.types'
 import { useTransferRealtime } from '@/features/transfer/hooks/use-transfer-realtime'
 import { useWarehouseLocationsQuery } from '@/features/warehouse/hooks/use-warehouse'
 import { getApiErrorMessage } from '@/lib/api-error'
+import { isApiErrorResponse } from '@/lib/api-error'
+import { axiosClient } from '@/lib/axios'
+import { logger } from '@/lib/logger'
+import { useAuthStore } from '@/stores/auth.store'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import {
+  relocationContentSchema,
+  relocationExecutionContentSchema,
+} from '../schemas/relocation-content.schema'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useRelocationDestinationPreview } from '../hooks/use-relocation-destination-preview'
 import {
@@ -202,10 +211,25 @@ export default function MyWarehouseTasksPage({
     },
   })
   const createLines = useFieldArray({ control: createForm.control, name: 'lines' })
+  const draftUser = useAuthStore((state) => state.user)
+  const [restoredDestinations, setRestoredDestinations] = useState(false)
+  const createDraft = useFormDraft({
+    form: createForm,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'relocation-create',
+    ]),
+    version: 'create-v1',
+    enabled: createOpen && canCreateRelocation && !!draftUser,
+    parse: (value) => relocationContentSchema.parse(value),
+  })
   const destinationPreview = useRelocationDestinationPreview(
     createForm,
     createLines.fields,
-    createOpen && canCreateRelocation
+    createOpen && canCreateRelocation && createDraft.phase === 'ready',
+    restoredDestinations
   )
   const createWarehouseId = useWatch({ control: createForm.control, name: 'warehouseId' })
   const debouncedSourceSearch = useDebouncedValue(sourceSearch, 350)
@@ -242,6 +266,33 @@ export default function MyWarehouseTasksPage({
     resolver: zodResolver(executeWarehouseRelocationSchema),
     defaultValues: { lineId: '', destinationSlotId: '', quantity: 1, overrideReason: '' },
   })
+  const hydratedExecution = useRef<string | null>(null)
+  const [executionVersion, setExecutionVersion] = useState<{ id: string; version: string } | null>(
+    null
+  )
+  const executionEnabled =
+    !!draftUser &&
+    !!selectedTaskId &&
+    !!detailQuery.data &&
+    canManageOwnTasks &&
+    detailQuery.data.assignedTo === meQuery.data?.id &&
+    !['Completed', 'Cancelled'].includes(detailQuery.data.executionStatus)
+  const executionDraft = useFormDraft({
+    form: executeForm,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'relocation-execute',
+      selectedTaskId,
+    ]),
+    version:
+      executionVersion?.id === selectedTaskId
+        ? executionVersion.version
+        : (detailQuery.data?.rowVersion ?? ''),
+    enabled: executionEnabled,
+    parse: (value) => relocationExecutionContentSchema.parse(value),
+  })
   const executeLineId = useWatch({ control: executeForm.control, name: 'lineId' })
   const executeQuantity = useWatch({ control: executeForm.control, name: 'quantity' })
   const recommendationsQuery = useWarehouseTaskRecommendationsQuery(
@@ -274,7 +325,9 @@ export default function MyWarehouseTasksPage({
 
   useEffect(() => {
     const detail = detailQuery.data
-    if (!detail) return
+    if (!detail || hydratedExecution.current === detail.id) return
+    hydratedExecution.current = detail.id
+    setExecutionVersion({ id: detail.id, version: detail.rowVersion })
     const firstPendingLine = detail.lines.find((line) => line.remainingQuantity > 0)
     executeForm.reset({
       lineId: firstPendingLine?.id ?? '',
@@ -285,7 +338,7 @@ export default function MyWarehouseTasksPage({
   }, [detailQuery.data, executeForm])
 
   useEffect(() => {
-    if (canAssignRelocation) return
+    if (canAssignRelocation || (executionEnabled && executionDraft.phase !== 'ready')) return
     const line = detailQuery.data?.lines.find((item) => item.id === executeLineId)
     const assignedDestinationId =
       line?.proposedDestinationSlotId ?? recommendationsQuery.data?.[0]?.slotId
@@ -299,6 +352,8 @@ export default function MyWarehouseTasksPage({
     executeForm,
     executeLineId,
     recommendationsQuery.data,
+    executionEnabled,
+    executionDraft.phase,
   ])
 
   async function run(task: MyWarehouseTask, type: WarehouseTaskAction, note?: string) {
@@ -375,6 +430,7 @@ export default function MyWarehouseTasksPage({
 
   async function createRelocation(values: CreateWarehouseRelocationFormValues) {
     try {
+      await createDraft.beforeSubmit('CreateRelocationTask')
       await createMutation.mutateAsync({
         warehouseId: values.warehouseId,
         priority: values.priority,
@@ -387,6 +443,7 @@ export default function MyWarehouseTasksPage({
           proposedDestinationSlotId: line.proposedDestinationSlotId || null,
         })),
       })
+      await createDraft.confirmed()
       toast.success('Đã tạo công việc điều chuyển vị trí.')
       setCreateOpen(false)
       createForm.reset({
@@ -397,6 +454,9 @@ export default function MyWarehouseTasksPage({
         lines: [{ ...EMPTY_LINE }],
       })
     } catch (error) {
+      if (isApiErrorResponse(error) && [400, 403, 404, 409, 422, 429].includes(error.statusCode))
+        await createDraft.rejected()
+      logger.error(error)
       toast.error(getApiErrorMessage(error, 'Không thể tạo công việc điều chuyển.'))
     }
   }
@@ -464,8 +524,13 @@ export default function MyWarehouseTasksPage({
   }
 
   async function executeRelocation(values: ExecuteWarehouseRelocationFormValues) {
+    let acknowledged = false
     const detail = detailQuery.data
     if (!detail) return
+    if (executionVersion?.id !== detail.id || executionVersion.version !== detail.rowVersion) {
+      toast.error('Công việc đã đổi phiên bản. Đóng rồi mở lại để đối chiếu.')
+      return
+    }
     const line = detail.lines.find((item) => item.id === values.lineId)
     const recommendation = recommendationsQuery.data?.find(
       (item) => item.slotId === values.destinationSlotId
@@ -481,17 +546,34 @@ export default function MyWarehouseTasksPage({
       return
     }
     try {
-      await executeMutation.mutateAsync({
+      const request = {
         lineId: values.lineId,
         destinationSlotId: values.destinationSlotId,
         quantity: values.quantity,
         commandId: crypto.randomUUID(),
         expectedVersion: detail.rowVersion,
         overrideReason: values.overrideReason.trim() || null,
-      })
+      }
+      await executionDraft.beforeSubmit('ExecuteRelocationTask', request)
+      await executeMutation.mutateAsync(request)
+      acknowledged = true
+      await executionDraft.confirmed()
       toast.success('Đã ghi nhận điều chuyển vị trí.')
-      await detailQuery.refetch()
+      hydratedExecution.current = null
+      const fresh = await detailQuery.refetch()
+      if (fresh.data) setExecutionVersion({ id: fresh.data.id, version: fresh.data.rowVersion })
+      executionDraft.retry()
     } catch (error) {
+      if (acknowledged) {
+        logger.error(error)
+        toast.warning(
+          'Đã ghi nhận điều chuyển; chưa tải lại được dữ liệu. Tải lại phiếu để xem tiến trình mới.'
+        )
+        return
+      }
+      if (isApiErrorResponse(error) && [400, 403, 404, 409, 422, 429].includes(error.statusCode))
+        await executionDraft.rejected()
+      logger.error(error)
       toast.error(getApiErrorMessage(error, 'Không thể ghi nhận điều chuyển.'))
     }
   }
@@ -682,6 +764,13 @@ export default function MyWarehouseTasksPage({
         />
       </div>
       <CreateRelocationTaskDialog
+        recovery={{
+          ...createDraft,
+          restore: () => {
+            createDraft.restore()
+            setRestoredDestinations(true)
+          },
+        }}
         destinationPreview={destinationPreview}
         open={createOpen && canCreateRelocation}
         form={createForm}
@@ -692,7 +781,17 @@ export default function MyWarehouseTasksPage({
         slotOptionsLoading={locationQuery.isFetching}
         sourceSearch={sourceSearch}
         isPending={createMutation.isPending}
-        onOpenChange={setCreateOpen}
+        onOpenChange={(open) => {
+          if (!open && createDraft.phase === 'ready' && createForm.formState.isDirty)
+            void createDraft
+              .keep()
+              .then(() => setCreateOpen(false))
+              .catch((error) => {
+                logger.error(error)
+                toast.error('Chưa lưu được nội dung nhập dở.')
+              })
+          else setCreateOpen(open)
+        }}
         onWarehouseChange={changeCreateWarehouse}
         onSourceChange={changeSource}
         onSourceSearchChange={setSourceSearch}
@@ -701,6 +800,7 @@ export default function MyWarehouseTasksPage({
         onSubmit={(values) => void createRelocation(values)}
       />
       <RelocationTaskDialog
+        recovery={executionEnabled ? executionDraft : undefined}
         open={Boolean(selectedTaskId)}
         detail={detailQuery.data}
         isLoading={detailQuery.isLoading}
@@ -722,9 +822,26 @@ export default function MyWarehouseTasksPage({
         onCancel={openCancel}
         onOpenChange={(open) => {
           if (!open) {
-            setSelectedTaskId(null)
-            setAssignmentStaffId('')
-            setAssignmentReason('')
+            if (executeMutation.isPending) return
+            const close = () => {
+              hydratedExecution.current = null
+              setSelectedTaskId(null)
+              setAssignmentStaffId('')
+              setAssignmentReason('')
+            }
+            if (
+              executionEnabled &&
+              executionDraft.phase === 'ready' &&
+              executeForm.formState.isDirty
+            )
+              void executionDraft
+                .keep()
+                .then(close)
+                .catch((error) => {
+                  logger.error(error)
+                  toast.error('Chưa lưu được nội dung nhập dở.')
+                })
+            else close()
           }
         }}
         onRetry={() => void detailQuery.refetch()}

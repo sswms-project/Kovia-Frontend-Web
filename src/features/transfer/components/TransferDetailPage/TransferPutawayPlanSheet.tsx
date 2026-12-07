@@ -2,6 +2,7 @@
 
 import { MapPinned, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import { PutawaySuggestionPanel } from '@/components/operations/putaway'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -93,7 +94,12 @@ export function TransferPutawayPlanSheet({
     }
   }, [editor.isOpen, editor.isDirty])
   const disabled =
-    !canManage || editor.isPending || editor.reloadRequired || isReloading || isSuggesting
+    !canManage ||
+    editor.isPending ||
+    editor.reloadRequired ||
+    isReloading ||
+    isSuggesting ||
+    (!!editor.recovery && editor.recovery.phase !== 'ready')
   const usedSlots = new Map(
     editor.draft.map((item) => [item.itemId, new Set(item.lines.map((line) => line.slotId))])
   )
@@ -191,6 +197,7 @@ export function TransferPutawayPlanSheet({
               </Button>
             ) : null}
           </SheetHeader>
+          {editor.recovery && <FormDraftNotice draft={editor.recovery} />}
           <div
             data-slot="transfer-scroll"
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4"

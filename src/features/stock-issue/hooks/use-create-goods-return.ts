@@ -5,6 +5,13 @@ import { toast } from 'sonner'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { formatApiError, getApiErrorMessage } from '@/lib/api-error'
 import { logger } from '@/lib/logger'
+import { isApiErrorResponse } from '@/lib/api-error'
+import { axiosClient } from '@/lib/axios'
+import { useAuthStore } from '@/stores/auth.store'
+import { useMeQuery } from '@/features/auth/hooks/use-auth'
+import { P } from '@/config/permissionCodes'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { goodsReturnContentSchema } from '../schemas/goods-return-content.schema'
 import { useSaveReturnDocument } from '@/hooks/use-return-document-editing'
 import { useCodeSuggestion } from '@/hooks/use-code-suggestion'
 import { useQuery } from '@tanstack/react-query'
@@ -55,6 +62,23 @@ export function useCreateGoodsReturn() {
     queryFn: () => stockIssueService.getNextGoodsReturnCode().then((response) => response.data),
     enabled: Boolean(sourceId) && !editingDocument,
     staleTime: 0,
+  })
+  const draftUser = useAuthStore((state) => state.user)
+  const meQuery = useMeQuery()
+  const contentDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'goods-return',
+      sourceId,
+      editingDocument?.id ?? 'new',
+    ]),
+    version: editingDocument?.version ?? order?.version ?? 'unavailable',
+    enabled:
+      !!draftUser && !!order && !!meQuery.data?.permissions.includes(P.STOCK_ISSUE_REQUESTS_RETURN),
+    parse: (value) => goodsReturnContentSchema.parse(value),
   })
 
   const watchedLines = useWatch({ control: form.control, name: 'lines' })
@@ -151,6 +175,7 @@ export function useCreateGoodsReturn() {
 
   // Điền vị trí gợi ý đầu tiên cho dòng chưa chọn hoặc dòng đang giữ vị trí do hệ thống điền.
   useEffect(() => {
+    if (contentDraft.phase !== 'ready') return
     form.getValues('lines').forEach((line, index) => {
       const suggestion = suggestionsByPickDetail[line.stockIssuePickDetailId]
       if (!suggestion || suggestion.condition !== line.condition) return
@@ -161,10 +186,19 @@ export function useCreateGoodsReturn() {
       form.setValue(`lines.${index}.restockSlotId`, next)
       autoSlots.current[line.stockIssuePickDetailId] = next
     })
-  }, [form, suggestionsByPickDetail])
+  }, [form, suggestionsByPickDetail, contentDraft.phase])
 
-  function closeForm() {
+  async function closeForm(saved = false) {
     if (createMutation.isPending || saveMutation.isPending) return
+    if (!saved && contentDraft.phase === 'ready' && form.formState.isDirty) {
+      try {
+        await contentDraft.keep()
+      } catch (error) {
+        logger.error(error)
+        toast.error('Chưa lưu được nội dung nhập dở.')
+        return
+      }
+    }
     setEditingDocument(null)
     hydratedSource.current = null
     setSourceId(null)
@@ -177,6 +211,7 @@ export function useCreateGoodsReturn() {
   async function submit(values: CreateGoodsReturnRequestFormValues) {
     if (!order) return
     try {
+      await contentDraft.beforeSubmit(editingDocument ? 'SaveGoodsReturn' : 'CreateGoodsReturn')
       const request = {
         reason: values.reason,
         items: values.lines
@@ -207,8 +242,11 @@ export function useCreateGoodsReturn() {
         })
         toast.success('Đã tạo yêu cầu trả hàng.')
       }
-      closeForm()
+      await contentDraft.confirmed()
+      await closeForm(true)
     } catch (error) {
+      if (isApiErrorResponse(error) && [400, 403, 404, 409, 422, 429].includes(error.statusCode))
+        await contentDraft.rejected()
       logger.error(formatApiError(error))
       const message = getApiErrorMessage(error, 'Không thể tạo yêu cầu trả hàng.')
       if (!editingDocument && message.startsWith('Mã '))
@@ -240,6 +278,7 @@ export function useCreateGoodsReturn() {
       setSourceId(document.stockIssueRequestId)
     },
     dialog: {
+      recovery: contentDraft,
       codeSuggestionStatus: nextCode.isFetching
         ? ('loading' as const)
         : nextCode.isError
@@ -269,7 +308,7 @@ export function useCreateGoodsReturn() {
       },
       onSlotSearchChange: setSlotSearch,
       onOpenChange: (open: boolean) => {
-        if (!open) closeForm()
+        if (!open) void closeForm()
       },
       onSubmit: submit,
     },
