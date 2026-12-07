@@ -1,6 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { useAuthStore } from '@/stores/auth.store'
+import { axiosClient } from '@/lib/axios'
+import { transferReceivingLocationContentSchema } from '../schemas/transfer-execution-content.schema'
 import { StagingPointChoice } from '@/features/warehouse/components/StagingPointChoice'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -115,6 +120,23 @@ export default function TransferReceiveTaskPage({ transferId, shipmentId }: Prop
     defaultValues: { receivingSlotId: '', scannedSlotCode: '' },
   })
   const receivingSlotId = useWatch({ control: receivingForm.control, name: 'receivingSlotId' })
+  const draftUser = useAuthStore((state) => state.user)
+  const startRecoveryEnabled = !!draftUser && mayReceive && sheet?.status === 'InTransit'
+  const journaledStart = useRef<string | null>(null)
+  const startDraft = useFormDraft({
+    form: receivingForm,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'transfer-start-receive',
+      transferId,
+      shipmentId,
+    ]),
+    version: sheet?.version ?? '',
+    enabled: startRecoveryEnabled,
+    parse: (value) => transferReceivingLocationContentSchema.parse(value),
+  })
   const receivingScope = useRef(`${transferId}:${shipmentId}`)
   useEffect(() => {
     const scope = `${transferId}:${shipmentId}`
@@ -126,6 +148,7 @@ export default function TransferReceiveTaskPage({ transferId, shipmentId }: Prop
     }
     if (
       staged &&
+      (!startRecoveryEnabled || startDraft.phase === 'ready') &&
       sheet?.status === 'InTransit' &&
       sheet.stagingPoints?.suggestedSlotId &&
       !receivingForm.getFieldState('receivingSlotId').isDirty &&
@@ -133,7 +156,7 @@ export default function TransferReceiveTaskPage({ transferId, shipmentId }: Prop
       !startIntent.current
     )
       receivingForm.setValue('receivingSlotId', sheet.stagingPoints.suggestedSlotId)
-  }, [receivingForm, sheet, staged, transferId, shipmentId])
+  }, [receivingForm, sheet, staged, transferId, shipmentId, startRecoveryEnabled, startDraft.phase])
   const entries = useWatch({ control: count.form.control, name: 'entries' })
   const keepAtReceiving = useWatch({ control: count.form.control, name: 'keepAtReceiving' })
   const totals = entries.reduce(
@@ -228,8 +251,16 @@ export default function TransferReceiveTaskPage({ transferId, shipmentId }: Prop
     }
     startIntent.current = request
     let done = false
+    const wasUncertain = startUncertain
+    let dispatched = false
     try {
+      if (startRecoveryEnabled && journaledStart.current !== request.commandId) {
+        await startDraft.beforeSubmit('StartTransferReceiving', { transferId, shipmentId, request })
+        journaledStart.current = request.commandId
+      }
+      dispatched = true
       await start.mutateAsync({ transferId, shipmentId, request })
+      if (startRecoveryEnabled) await startDraft.confirmed()
       startIntent.current = null
       startResolved.current = true
       setIsStartResolved(true)
@@ -240,8 +271,9 @@ export default function TransferReceiveTaskPage({ transferId, shipmentId }: Prop
       const result = describeTransferError(error, 'Không thể bắt đầu nhận hàng.')
       setNotice(result.message)
       toast.error(result.message)
-      if (result.kind === 'unknown-result') setStartUncertain(true)
+      if (result.kind === 'unknown-result' || wasUncertain) setStartUncertain(true)
       else {
+        if (startRecoveryEnabled && dispatched) await startDraft.rejected()
         startIntent.current = null
         setStartUncertain(false)
       }
@@ -269,6 +301,8 @@ export default function TransferReceiveTaskPage({ transferId, shipmentId }: Prop
   const readOnly = sheet.status !== 'Receiving'
   return (
     <div className="flex min-h-full w-full min-w-0 flex-col gap-3 max-md:[&_a]:min-h-11 pointer-coarse:[&_a]:min-h-11 max-md:[&_button:not([role=checkbox])]:min-h-11 pointer-coarse:[&_button:not([role=checkbox])]:min-h-11">
+      {count.contentDraft && <FormDraftNotice draft={count.contentDraft} />}
+      {startRecoveryEnabled && <FormDraftNotice draft={startDraft} />}
       <TransferWorkHeader
         heading="Phiếu nhập điều chuyển"
         transferId={transferId}
@@ -314,7 +348,10 @@ export default function TransferReceiveTaskPage({ transferId, shipmentId }: Prop
         </Alert>
       ) : null}
       {sheet.status === 'InTransit' && mayReceive ? (
-        <div className="bg-card grid shrink-0 gap-3 border p-3 sm:grid-cols-2">
+        <fieldset
+          disabled={startRecoveryEnabled && !startUncertain && startDraft.phase !== 'ready'}
+          className="bg-card grid min-w-0 shrink-0 gap-3 border p-3 sm:grid-cols-2"
+        >
           {staged ? (
             sheet.stagingPoints ? (
               <StagingPointChoice
@@ -382,7 +419,7 @@ export default function TransferReceiveTaskPage({ transferId, shipmentId }: Prop
             {start.isPending ? <Spinner /> : <PackageCheck />}
             {startUncertain ? 'Kiểm tra lại thao tác nhận hàng' : 'Bắt đầu nhận hàng'}
           </Button>
-        </div>
+        </fieldset>
       ) : null}
       {staged && sheet.status !== 'InTransit' && sheet.receivingSlotId && sheet.stagingPoints && (
         <StagingPointChoice

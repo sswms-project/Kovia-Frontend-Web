@@ -9,6 +9,9 @@ import Link from 'next/link'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { UnsavedChangesDialog } from '@/components/operations/UnsavedChangesDialog'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
+import { toast } from 'sonner'
+import { logger } from '@/lib/logger'
 import {
   OperationalEmptyState,
   OperationalErrorState,
@@ -267,6 +270,7 @@ export default function TransferFormPage({
   })
 
   const actions = useTransferFormActions({
+    persistenceEnabled: !aiDraftId && isReady && viewer.permissions.includes(P.TRANSFERS_CREATE),
     mode,
     transferId,
     detail,
@@ -465,6 +469,7 @@ export default function TransferFormPage({
         </div>
       </header>
 
+      {!aiDraftId && <FormDraftNotice draft={actions.contentDraft} />}
       {!actions.unknownResult && (realtime.hasPendingChange || actions.hasConflict) ? (
         <TransferChangedBanner
           onReload={() => void actions.reload()}
@@ -525,70 +530,75 @@ export default function TransferFormPage({
           description="Yêu cầu đang chờ phải được thu hồi về nháp trước khi sửa. Yêu cầu đã được chấp nhận không thể thay đổi nội dung."
         />
       ) : (
-        <TransferForm
-          destinationLoad={destinationLoad.data}
-          form={form}
-          fields={fieldArray.fields}
-          mode={mode}
-          destinationOptions={destinationOptions}
-          sourceOptions={sourceOptions}
-          warehousesLocked={warehousesLocked}
-          productOptions={productOptions}
-          knownProductOptions={knownProductOptions}
-          unitsByProductId={unitsByProductId}
-          isUnitLoading={isUnitLoading}
-          isUnitError={isUnitError}
-          hasWarehouses={hasWarehouses}
-          showSourceSlot={showSourceSlot}
-          sourceWarehouseId={sourceWarehouseId}
-          knownSourceSlots={knownSourceSlots}
-          showDestinationSlot={showDestinationSlot}
-          destinationSlotOptions={destinationSlotOptions}
-          knownDestinationSlots={{ ...knownDestinationSlots, ...destinationPreview.options }}
-          onDestinationManualChange={destinationPreview.markManual}
-          destinationSuggestionNotes={Object.fromEntries(
-            fieldArray.fields.map((field, index) => [field.id, destinationPreview.note(index)])
-          )}
-          isDestinationSlotLoading={destinationSlotsQuery.isFetching}
-          lockedDestinationItemIds={lockedDestinationItemIds}
-          onDestinationSlotSearchChange={setSlotSearch}
-          lockByItemId={lockInfoByItemId}
-          isProductSearchLoading={productsQuery.isFetching}
-          isSaving={actions.isSaving}
-          isBlocked={actions.unknownResult}
-          requesterNames={requesterNames}
-          codeSuggestionStatus={
-            mode === 'create'
-              ? nextCodeQuery.isFetching
-                ? 'loading'
-                : nextCodeQuery.isError
-                  ? 'error'
-                  : 'ready'
-              : undefined
-          }
-          canCreateRelocation={viewer.permissions.includes(P.WAREHOUSE_TASKS_CREATE)}
-          onCodeChange={codeSuggestion.markEdited}
-          onSelectInternalRelocation={() => router.push(APP_ROUTES.createRelocationTask)}
-          onDestinationChange={changeDestination}
-          onSourceChange={(value) => {
-            form.setValue('sourceWarehouseId', value, { shouldDirty: true, shouldValidate: true })
-            form
-              .getValues('lines')
-              .forEach((_, index) =>
-                form.setValue(`lines.${index}.sourceSlotId`, '', { shouldDirty: true })
+        <fieldset
+          className="contents"
+          disabled={!aiDraftId && actions.contentDraft.phase !== 'ready'}
+        >
+          <TransferForm
+            destinationLoad={destinationLoad.data}
+            form={form}
+            fields={fieldArray.fields}
+            mode={mode}
+            destinationOptions={destinationOptions}
+            sourceOptions={sourceOptions}
+            warehousesLocked={warehousesLocked}
+            productOptions={productOptions}
+            knownProductOptions={knownProductOptions}
+            unitsByProductId={unitsByProductId}
+            isUnitLoading={isUnitLoading}
+            isUnitError={isUnitError}
+            hasWarehouses={hasWarehouses}
+            showSourceSlot={showSourceSlot}
+            sourceWarehouseId={sourceWarehouseId}
+            knownSourceSlots={knownSourceSlots}
+            showDestinationSlot={showDestinationSlot}
+            destinationSlotOptions={destinationSlotOptions}
+            knownDestinationSlots={{ ...knownDestinationSlots, ...destinationPreview.options }}
+            onDestinationManualChange={destinationPreview.markManual}
+            destinationSuggestionNotes={Object.fromEntries(
+              fieldArray.fields.map((field, index) => [field.id, destinationPreview.note(index)])
+            )}
+            isDestinationSlotLoading={destinationSlotsQuery.isFetching}
+            lockedDestinationItemIds={lockedDestinationItemIds}
+            onDestinationSlotSearchChange={setSlotSearch}
+            lockByItemId={lockInfoByItemId}
+            isProductSearchLoading={productsQuery.isFetching}
+            isSaving={actions.isSaving}
+            isBlocked={actions.unknownResult}
+            requesterNames={requesterNames}
+            codeSuggestionStatus={
+              mode === 'create'
+                ? nextCodeQuery.isFetching
+                  ? 'loading'
+                  : nextCodeQuery.isError
+                    ? 'error'
+                    : 'ready'
+                : undefined
+            }
+            canCreateRelocation={viewer.permissions.includes(P.WAREHOUSE_TASKS_CREATE)}
+            onCodeChange={codeSuggestion.markEdited}
+            onSelectInternalRelocation={() => router.push(APP_ROUTES.createRelocationTask)}
+            onDestinationChange={changeDestination}
+            onSourceChange={(value) => {
+              form.setValue('sourceWarehouseId', value, { shouldDirty: true, shouldValidate: true })
+              form
+                .getValues('lines')
+                .forEach((_, index) =>
+                  form.setValue(`lines.${index}.sourceSlotId`, '', { shouldDirty: true })
+                )
+            }}
+            onProductSearchChange={(scope, value) =>
+              setProductSearch((current) =>
+                current?.scope === scope && current.value === value ? current : { scope, value }
               )
-          }}
-          onProductSearchChange={(scope, value) =>
-            setProductSearch((current) =>
-              current?.scope === scope && current.value === value ? current : { scope, value }
-            )
-          }
-          onAddLine={() => fieldArray.append({ ...EMPTY_TRANSFER_LINE })}
-          onRemoveLine={fieldArray.remove}
-          onSaveDraft={() => void form.handleSubmit(actions.saveDraft)()}
-          onCancel={leave}
-          onSubmit={() => void submit()}
-        />
+            }
+            onAddLine={() => fieldArray.append({ ...EMPTY_TRANSFER_LINE })}
+            onRemoveLine={fieldArray.remove}
+            onSaveDraft={() => void form.handleSubmit(actions.saveDraft)()}
+            onCancel={leave}
+            onSubmit={() => void submit()}
+          />
+        </fieldset>
       )}
 
       <TransferConfirmDialog
@@ -635,9 +645,36 @@ export default function TransferFormPage({
       <UnsavedChangesDialog
         open={showLeaveDialog}
         onOpenChange={setShowLeaveDialog}
-        onDiscard={() =>
-          router.push(transferId ? APP_ROUTES.transferDetail(transferId) : APP_ROUTES.transfers)
+        onKeep={
+          !aiDraftId
+            ? () => {
+                void actions.contentDraft
+                  .keep()
+                  .then(() =>
+                    router.push(
+                      transferId ? APP_ROUTES.transferDetail(transferId) : APP_ROUTES.transfers
+                    )
+                  )
+                  .catch((error) => {
+                    logger.error(error)
+                    toast.error('Chưa lưu được nội dung nhập dở.')
+                  })
+              }
+            : undefined
         }
+        onDiscard={() => {
+          const leave = () =>
+            router.push(transferId ? APP_ROUTES.transferDetail(transferId) : APP_ROUTES.transfers)
+          if (aiDraftId) leave()
+          else
+            void actions.contentDraft
+              .discard()
+              .then(leave)
+              .catch((error) => {
+                logger.error(error)
+                toast.error('Chưa bỏ được bản lưu.')
+              })
+        }}
       />
     </div>
   )

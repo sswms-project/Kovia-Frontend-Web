@@ -4,6 +4,10 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useRef, useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
+import { axiosClient } from '@/lib/axios'
+import { useAuthStore } from '@/stores/auth.store'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { transferCountContentSchema } from '../schemas/transfer-execution-content.schema'
 import {
   createTransferCountSchema,
   type TransferCountFormValues,
@@ -41,6 +45,7 @@ export function useTransferCountForm(sheet: TransferReceiptSheet | undefined, ca
   const lock = useRef(false)
   const writeBlocked = useRef(false)
   const intent = useRef<SubmitTransferReceiptRequest | null>(null)
+  const journaledCommand = useRef<string | null>(null)
   const [reloadRequired, setReloadRequired] = useState(false)
   const [unknownResult, setUnknownResult] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -52,6 +57,22 @@ export function useTransferCountForm(sheet: TransferReceiptSheet | undefined, ca
       zodResolver(createTransferCountSchema(snapshot.current))(values, context, options),
   })
   const fields = useFieldArray({ control: form.control, name: 'entries' }).fields
+  const draftUser = useAuthStore((state) => state.user)
+  const persists = !!draftUser
+  const contentDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'transfer-count',
+      sheet?.transferId,
+      sheet?.shipmentId,
+    ]),
+    version: sheet?.version ?? '',
+    enabled: persists && canAct && !!sheet?.version,
+    parse: (value) => transferCountContentSchema.parse(value),
+  })
   useEffect(() => {
     if (!sheet) return
     if (!snapshot.current || snapshot.current.shipmentId !== sheet.shipmentId) {
@@ -67,18 +88,29 @@ export function useTransferCountForm(sheet: TransferReceiptSheet | undefined, ca
       setNotice('Phiếu đã thay đổi. Tải lại để đối chiếu; số lượng đang nhập được giữ lại.')
     }
   }, [sheet, form])
-  const blocked = !canAct || reloadRequired || unknownResult || mutation.isPending
+  const blocked =
+    !canAct ||
+    reloadRequired ||
+    unknownResult ||
+    mutation.isPending ||
+    (persists && contentDraft.phase !== 'ready')
 
   async function send(request: SubmitTransferReceiptRequest) {
     const current = snapshot.current
     if (!current || lock.current) return false
     lock.current = true
+    const wasUncertain = unknownResult
     try {
+      if (persists && journaledCommand.current !== request.commandId) {
+        await contentDraft.beforeSubmit('SubmitTransferReceipt', request)
+        journaledCommand.current = request.commandId
+      }
       await mutation.mutateAsync({
         transferId: current.transferId,
         shipmentId: current.shipmentId,
         request,
       })
+      if (persists) await contentDraft.confirmed()
       intent.current = null
       writeBlocked.current = true
       setUnknownResult(false)
@@ -96,10 +128,11 @@ export function useTransferCountForm(sheet: TransferReceiptSheet | undefined, ca
       const result = describeTransferError(error, 'Không thể nộp phiếu kiểm hàng.')
       setNotice(result.message)
       toast.error(result.message)
-      if (result.kind === 'unknown-result') {
+      if (result.kind === 'unknown-result' || wasUncertain) {
         writeBlocked.current = true
         setUnknownResult(true)
       } else {
+        if (persists) await contentDraft.rejected()
         intent.current = null
         if (result.kind === 'conflict') {
           writeBlocked.current = true
@@ -114,6 +147,7 @@ export function useTransferCountForm(sheet: TransferReceiptSheet | undefined, ca
   }
 
   return {
+    contentDraft: persists && canAct ? contentDraft : undefined,
     form,
     fields,
     blocked,

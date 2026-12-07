@@ -2,6 +2,7 @@
 
 import { useFieldArray, useWatch } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import {
   Dialog,
   DialogContent,
@@ -49,7 +50,12 @@ export function StockIssueSourceEditor({
   const state = useStockIssueSources(order, seed, draft, onDraft)
   const rows = useFieldArray({ control: state.form.control, name: 'allocations' })
   const allocations = useWatch({ control: state.form.control, name: 'allocations' })
-  const locked = state.busy || state.uncertain || state.stale || disabled
+  const locked =
+    state.busy ||
+    state.uncertain ||
+    state.stale ||
+    disabled ||
+    (state.open && !!state.contentDraft && state.contentDraft.phase !== 'ready')
   const remaining = order.items.filter((item) => item.quantity > item.pickedQuantity)
   // Keep an open/uncertain command mounted if realtime moves the order to another state.
   if (!supported && !state.open && !draft) return null
@@ -118,6 +124,7 @@ export function StockIssueSourceEditor({
                 : 'Chỉ đổi lượng chưa lấy. Lượng đã lấy và hàng tại điểm chờ xuất giữ nguyên.'}
             </DialogDescription>
           </DialogHeader>
+          {state.contentDraft && <FormDraftNotice draft={state.contentDraft} />}
           <form
             id="stock-issue-source-form"
             className="min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-4"
@@ -244,7 +251,14 @@ export function StockIssueSourceEditor({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Tiếp tục chỉnh</AlertDialogCancel>
-            <AlertDialogAction onClick={state.finishClose}>Bỏ thay đổi</AlertDialogAction>
+            {state.contentDraft?.phase === 'ready' && (
+              <Button variant="outline" onClick={() => void state.keepAndClose()}>
+                Giữ nội dung và đóng
+              </Button>
+            )}
+            <Button variant="destructive" onClick={() => void state.finishClose()}>
+              Bỏ thay đổi
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

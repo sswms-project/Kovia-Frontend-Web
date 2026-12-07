@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { useAuthStore } from '@/stores/auth.store'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { axiosClient } from '@/lib/axios'
+import { transferContentSchema } from '../schemas/transfer-content.schema'
 import { APP_ROUTES } from '@/routes/app-routes'
 import type { TransferFormMode } from '../components/TransferFormPage'
 import type { TransferRequestFormValues } from '../schemas/transfer-request.schema'
@@ -23,6 +27,7 @@ import {
 } from './use-transfers'
 
 interface UseTransferFormActionsOptions {
+  readonly persistenceEnabled?: boolean
   readonly mode: TransferFormMode
   readonly transferId?: string
   readonly detail: TransferDetail | undefined
@@ -37,6 +42,7 @@ interface UseTransferFormActionsOptions {
 /** Lưu nháp, gửi yêu cầu và sửa phiếu của form điều chuyển; giữ trạng thái xác nhận và xung đột phiên bản. */
 export function useTransferFormActions({
   mode,
+  persistenceEnabled = false,
   transferId,
   detail,
   form,
@@ -48,6 +54,25 @@ export function useTransferFormActions({
   const hydratedId = useRef<string | null>(null)
   const draftIdRef = useRef<string | null>(null)
   const draftVersionRef = useRef<string | null>(null)
+  const [contentSnapshot, setContentSnapshot] = useState<{ id: string; version: string } | null>(
+    null
+  )
+  if (detail?.version && contentSnapshot?.id !== detail.id)
+    setContentSnapshot({ id: detail.id, version: detail.version })
+  const draftUser = useAuthStore((state) => state.user)
+  const contentDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'transfer-request',
+      transferId ?? 'new',
+    ]),
+    version: contentSnapshot?.version ?? detail?.version ?? 'create-v1',
+    enabled: persistenceEnabled && !!draftUser && (!transferId || !!detail),
+    parse: (value) => transferContentSchema.parse(value),
+  })
   const unreviewedDraft = useRef(false)
   const actionLock = useRef(false)
   const uncertain = useRef(false)
@@ -92,10 +117,17 @@ export function useTransferFormActions({
     if (draftIdRef.current && !expectedVersion)
       throw new Error('Thiếu phiên bản nháp. Vui lòng tải lại trước khi lưu.')
     const request = toSaveDraftRequest(values, expectedVersion, detail)
-    const response = await saveDraftMutation.mutateAsync({
-      transferId: draftIdRef.current,
-      request,
-    })
+    if (persistenceEnabled) await contentDraft.beforeSubmit('SaveTransferDraft')
+    const response = await saveDraftMutation
+      .mutateAsync({
+        transferId: draftIdRef.current,
+        request,
+      })
+      .catch(async (error: unknown) => {
+        if (persistenceEnabled && describeTransferError(error, '').kind !== 'unknown-result')
+          await contentDraft.rejected()
+        throw error
+      })
     draftIdRef.current = response.data
     draftVersionRef.current = null
     const refreshed = await transferService.getTransfer(response.data)
@@ -110,6 +142,7 @@ export function useTransferFormActions({
       }
     }
     draftVersionRef.current = refreshed.data.version
+    if (persistenceEnabled) await contentDraft.confirmed()
     return response.data
   }
 
@@ -120,13 +153,14 @@ export function useTransferFormActions({
       return
     }
     const refreshed = await refetchDetail()
-    if (refreshed.isError || !refreshed.data) {
+    if (refreshed.isError || !refreshed.data?.version) {
       toast.error('Chưa tải được nội dung mới. Vui lòng thử tải lại trước khi tiếp tục.')
       return
     }
     if (refreshed.data) {
       form.reset(transferToFormValues(refreshed.data))
       draftVersionRef.current = refreshed.data.version
+      setContentSnapshot({ id: refreshed.data.id, version: refreshed.data.version })
       unreviewedDraft.current = false
     }
     dismissRealtime()
@@ -169,6 +203,7 @@ export function useTransferFormActions({
       const id = await saveDraft(values)
       const changedWhileSaving = JSON.stringify(form.getValues()) !== beforeSave
       form.reset(values, changedWhileSaving ? { keepValues: true, keepDirty: true } : undefined)
+      if (persistenceEnabled) contentDraft.retry()
       toast.success('Đã lưu nháp. Nháp chưa giữ chỗ tồn kho.')
       if (id && !transferId && !changedWhileSaving) router.replace(APP_ROUTES.transferEdit(id))
     } catch (error) {
@@ -187,10 +222,18 @@ export function useTransferFormActions({
     try {
       draftId = await saveDraft(values)
       if (!draftId) return
-      await submitDraftMutation.mutateAsync({
-        transferId: draftId,
-        request: { expectedVersion: draftVersionRef.current },
-      })
+      if (persistenceEnabled) await contentDraft.beforeSubmit('SubmitTransferDraft')
+      await submitDraftMutation
+        .mutateAsync({
+          transferId: draftId,
+          request: { expectedVersion: draftVersionRef.current },
+        })
+        .catch(async (error: unknown) => {
+          if (persistenceEnabled && describeTransferError(error, '').kind !== 'unknown-result')
+            await contentDraft.rejected()
+          throw error
+        })
+      if (persistenceEnabled) await contentDraft.confirmed()
       onRequestSubmitted?.(draftId)
       form.reset(values)
       setIsConfirmOpen(false)
@@ -211,14 +254,18 @@ export function useTransferFormActions({
     actionLock.current = true
     setActionPending(true)
     try {
+      if (persistenceEnabled) await contentDraft.beforeSubmit('UpdateTransfer')
       await updateMutation.mutateAsync({
         transferId,
-        request: toUpdateTransferRequest(values, detail, detail.version),
+        request: toUpdateTransferRequest(values, detail, draftVersionRef.current ?? detail.version),
       })
       form.reset(values)
+      if (persistenceEnabled) await contentDraft.confirmed()
       toast.success('Đã cập nhật yêu cầu điều chuyển.')
       router.push(APP_ROUTES.transferDetail(transferId))
     } catch (error) {
+      if (persistenceEnabled && describeTransferError(error, '').kind !== 'unknown-result')
+        await contentDraft.rejected()
       reportError(error, 'Không thể cập nhật yêu cầu điều chuyển.')
     } finally {
       actionLock.current = false
@@ -227,6 +274,7 @@ export function useTransferFormActions({
   }
 
   return {
+    contentDraft,
     isSaving,
     isConfirmOpen,
     setIsConfirmOpen,

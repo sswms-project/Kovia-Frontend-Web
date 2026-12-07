@@ -1,4 +1,6 @@
 import type { UseFormReturn } from 'react-hook-form'
+import type { ComponentProps } from 'react'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -22,6 +24,7 @@ import type {
 } from '../../types/warehouse-task.types'
 
 interface RelocationTaskDialogProps {
+  readonly recovery?: ComponentProps<typeof FormDraftNotice>['draft']
   readonly open: boolean
   readonly detail?: WarehouseTaskDetail
   readonly isLoading: boolean
@@ -82,6 +85,7 @@ export function RelocationTaskDialog(props: RelocationTaskDialogProps) {
               : 'Kiểm tra nguồn hàng, người phụ trách và vị trí đích trước khi thực hiện.'}
           </DialogDescription>
         </DialogHeader>
+        {props.recovery && <FormDraftNotice draft={props.recovery} />}
 
         {props.isLoading ? (
           <p className="text-muted-foreground py-8 text-center text-sm">Đang tải công việc…</p>
@@ -253,122 +257,133 @@ export function RelocationTaskDialog(props: RelocationTaskDialogProps) {
                 className="space-y-4 border p-3"
                 onSubmit={props.executeForm.handleSubmit(props.onExecute)}
               >
-                <div>
-                  <h3 className="font-medium">Ghi nhận điều chuyển</h3>
-                  <p className="text-muted-foreground text-sm">
-                    {props.canOverrideDestination
-                      ? 'Quản lý có thể chọn vị trí khác và phải ghi rõ lý do.'
-                      : 'Thực hiện đúng vị trí do quản lý hoặc hệ thống chỉ định.'}
-                  </p>
-                </div>
-                {detail.executionStatus !== 'InProgress' ? (
-                  <p className="text-muted-foreground bg-muted p-3 text-sm">
-                    Hãy bắt đầu công việc trước khi ghi nhận số lượng đã chuyển.
-                  </p>
-                ) : null}
-                <Field data-invalid={Boolean(errors.quantity)}>
-                  <FieldLabel htmlFor="relocation-execute-quantity">Số lượng thực hiện</FieldLabel>
-                  <Input
-                    id="relocation-execute-quantity"
-                    type="number"
-                    min="0.01"
-                    max={selectedLine.remainingQuantity}
-                    step="any"
-                    {...props.executeForm.register('quantity', { valueAsNumber: true })}
-                  />
-                  <FieldError errors={[errors.quantity]} />
-                </Field>
-                <Field data-invalid={Boolean(errors.destinationSlotId)}>
-                  <FieldLabel>Vị trí đích được xếp hạng</FieldLabel>
-                  {props.recommendationsLoading ? (
-                    <p className="text-muted-foreground text-sm">Đang tính sức chứa và xếp hạng…</p>
-                  ) : props.recommendations.length === 0 ? (
-                    <p className="text-destructive text-sm">
-                      Chưa có vị trí phù hợp. Quản lý cần cấu hình sức chứa hoặc vị trí đích.
-                    </p>
-                  ) : props.canOverrideDestination ? (
-                    <RadioGroup
-                      value={selectedDestination}
-                      className="max-h-64 overflow-y-auto"
-                      onValueChange={(value) =>
-                        props.executeForm.setValue('destinationSlotId', value, {
-                          shouldValidate: true,
-                        })
-                      }
-                    >
-                      {props.recommendations.map((recommendation) => (
-                        <label
-                          key={recommendation.slotId}
-                          className="hover:bg-muted flex cursor-pointer gap-3 border p-3"
-                        >
-                          <RadioGroupItem value={recommendation.slotId} />
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-center justify-between gap-2">
-                              <span className="font-medium">
-                                #{recommendation.rank} · {recommendation.slotCode}
-                              </span>
-                              <Badge variant="outline">{recommendation.score} điểm</Badge>
-                            </span>
-                            <span className="text-muted-foreground block text-xs">
-                              {recommendation.zoneCode} / {recommendation.rackCode}
-                            </span>
-                            <span className="mt-1 block text-sm">
-                              {recommendation.reasons.join(' ')}
-                            </span>
-                          </span>
-                        </label>
-                      ))}
-                    </RadioGroup>
-                  ) : assignedDestinationId ? (
-                    <div className="bg-muted/40 border p-3" data-testid="assigned-destination">
-                      <p className="font-medium">
-                        {selectedLine.proposedDestinationSlotCode ??
-                          assignedRecommendation?.slotCode}
-                      </p>
-                      <p className="text-muted-foreground mt-1 text-sm">
-                        {selectedLine.proposedDestinationSlotId
-                          ? 'Vị trí do quản lý chỉ định.'
-                          : 'Vị trí xếp hạng 1 do hệ thống đề xuất.'}
-                      </p>
-                      {assignedRecommendation ? (
-                        <p className="text-muted-foreground mt-1 text-xs">
-                          {assignedRecommendation.zoneCode} / {assignedRecommendation.rackCode} ·{' '}
-                          {assignedRecommendation.reasons.join(' ')}
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <p className="text-destructive text-sm">
-                      Chưa xác định được vị trí được giao. Vui lòng liên hệ quản lý kho.
-                    </p>
-                  )}
-                  <FieldError errors={[errors.destinationSlotId]} />
-                </Field>
-                {props.canOverrideDestination &&
-                selectedRecommendation?.rank !== 1 &&
-                selectedDestination !== selectedLine.proposedDestinationSlotId ? (
-                  <Field data-invalid={Boolean(errors.overrideReason)}>
-                    <FieldLabel htmlFor="relocation-override-reason">
-                      Lý do chọn vị trí khác
-                    </FieldLabel>
-                    <Textarea
-                      id="relocation-override-reason"
-                      maxLength={500}
-                      {...props.executeForm.register('overrideReason')}
-                    />
-                    <FieldError errors={[errors.overrideReason]} />
-                  </Field>
-                ) : null}
-                <Button
-                  type="submit"
+                <fieldset
+                  className="min-w-0 space-y-4"
                   disabled={
-                    detail.executionStatus !== 'InProgress' ||
-                    props.recommendations.length === 0 ||
-                    props.isExecuting
+                    props.isExecuting || (!!props.recovery && props.recovery.phase !== 'ready')
                   }
                 >
-                  {props.isExecuting ? 'Đang ghi nhận…' : 'Xác nhận đã điều chuyển'}
-                </Button>
+                  <div>
+                    <h3 className="font-medium">Ghi nhận điều chuyển</h3>
+                    <p className="text-muted-foreground text-sm">
+                      {props.canOverrideDestination
+                        ? 'Quản lý có thể chọn vị trí khác và phải ghi rõ lý do.'
+                        : 'Thực hiện đúng vị trí do quản lý hoặc hệ thống chỉ định.'}
+                    </p>
+                  </div>
+                  {detail.executionStatus !== 'InProgress' ? (
+                    <p className="text-muted-foreground bg-muted p-3 text-sm">
+                      Hãy bắt đầu công việc trước khi ghi nhận số lượng đã chuyển.
+                    </p>
+                  ) : null}
+                  <Field data-invalid={Boolean(errors.quantity)}>
+                    <FieldLabel htmlFor="relocation-execute-quantity">
+                      Số lượng thực hiện
+                    </FieldLabel>
+                    <Input
+                      id="relocation-execute-quantity"
+                      type="number"
+                      min="0.01"
+                      max={selectedLine.remainingQuantity}
+                      step="any"
+                      {...props.executeForm.register('quantity', { valueAsNumber: true })}
+                    />
+                    <FieldError errors={[errors.quantity]} />
+                  </Field>
+                  <Field data-invalid={Boolean(errors.destinationSlotId)}>
+                    <FieldLabel>Vị trí đích được xếp hạng</FieldLabel>
+                    {props.recommendationsLoading ? (
+                      <p className="text-muted-foreground text-sm">
+                        Đang tính sức chứa và xếp hạng…
+                      </p>
+                    ) : props.recommendations.length === 0 ? (
+                      <p className="text-destructive text-sm">
+                        Chưa có vị trí phù hợp. Quản lý cần cấu hình sức chứa hoặc vị trí đích.
+                      </p>
+                    ) : props.canOverrideDestination ? (
+                      <RadioGroup
+                        value={selectedDestination}
+                        className="max-h-64 overflow-y-auto"
+                        onValueChange={(value) =>
+                          props.executeForm.setValue('destinationSlotId', value, {
+                            shouldValidate: true,
+                          })
+                        }
+                      >
+                        {props.recommendations.map((recommendation) => (
+                          <label
+                            key={recommendation.slotId}
+                            className="hover:bg-muted flex cursor-pointer gap-3 border p-3"
+                          >
+                            <RadioGroupItem value={recommendation.slotId} />
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-center justify-between gap-2">
+                                <span className="font-medium">
+                                  #{recommendation.rank} · {recommendation.slotCode}
+                                </span>
+                                <Badge variant="outline">{recommendation.score} điểm</Badge>
+                              </span>
+                              <span className="text-muted-foreground block text-xs">
+                                {recommendation.zoneCode} / {recommendation.rackCode}
+                              </span>
+                              <span className="mt-1 block text-sm">
+                                {recommendation.reasons.join(' ')}
+                              </span>
+                            </span>
+                          </label>
+                        ))}
+                      </RadioGroup>
+                    ) : assignedDestinationId ? (
+                      <div className="bg-muted/40 border p-3" data-testid="assigned-destination">
+                        <p className="font-medium">
+                          {selectedLine.proposedDestinationSlotCode ??
+                            assignedRecommendation?.slotCode}
+                        </p>
+                        <p className="text-muted-foreground mt-1 text-sm">
+                          {selectedLine.proposedDestinationSlotId
+                            ? 'Vị trí do quản lý chỉ định.'
+                            : 'Vị trí xếp hạng 1 do hệ thống đề xuất.'}
+                        </p>
+                        {assignedRecommendation ? (
+                          <p className="text-muted-foreground mt-1 text-xs">
+                            {assignedRecommendation.zoneCode} / {assignedRecommendation.rackCode} ·{' '}
+                            {assignedRecommendation.reasons.join(' ')}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="text-destructive text-sm">
+                        Chưa xác định được vị trí được giao. Vui lòng liên hệ quản lý kho.
+                      </p>
+                    )}
+                    <FieldError errors={[errors.destinationSlotId]} />
+                  </Field>
+                  {props.canOverrideDestination &&
+                  selectedRecommendation?.rank !== 1 &&
+                  selectedDestination !== selectedLine.proposedDestinationSlotId ? (
+                    <Field data-invalid={Boolean(errors.overrideReason)}>
+                      <FieldLabel htmlFor="relocation-override-reason">
+                        Lý do chọn vị trí khác
+                      </FieldLabel>
+                      <Textarea
+                        id="relocation-override-reason"
+                        maxLength={500}
+                        {...props.executeForm.register('overrideReason')}
+                      />
+                      <FieldError errors={[errors.overrideReason]} />
+                    </Field>
+                  ) : null}
+                  <Button
+                    type="submit"
+                    disabled={
+                      detail.executionStatus !== 'InProgress' ||
+                      props.recommendations.length === 0 ||
+                      props.isExecuting
+                    }
+                  >
+                    {props.isExecuting ? 'Đang ghi nhận…' : 'Xác nhận đã điều chuyển'}
+                  </Button>
+                </fieldset>
               </form>
             ) : null}
           </div>

@@ -16,6 +16,10 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
+import { isApiErrorResponse } from '@/lib/api-error'
+import { logger } from '@/lib/logger'
+import { CycleCountLegacyDraftNotice } from './CycleCountLegacyDraftNotice'
 import { OperationalListPanel } from '@/components/operations/OperationalListPanel'
 import {
   AlertDialog,
@@ -149,10 +153,15 @@ export function CycleCountItemsTable({
     setNoteDrafts,
     setDamageDrafts,
     discardDrafts,
+    recovery,
+    legacy,
+    legacyError,
+    importLegacy,
   } = useCycleCountDrafts(
     canRecord && detail.assignedTo
       ? getCycleCountDraftKey(detail.id, detail.recountRound, detail.assignedTo)
-      : null
+      : null,
+    detail.version ?? ''
   )
   const isMobile = useIsMobile()
   const canSelect = allowedActions.includes('RequestRecount')
@@ -194,6 +203,7 @@ export function CycleCountItemsTable({
   function isRecordable(item: CycleCountItem): boolean {
     return (
       canRecord &&
+      (!recovery || recovery.phase === 'ready') &&
       (detail.status !== 'Recount' || item.requestedRecountRound === detail.recountRound)
     )
   }
@@ -337,7 +347,25 @@ export function CycleCountItemsTable({
   }, [hasUnsavedDrafts])
 
   async function saveAll() {
-    if (await onSaveItems(dirtyEntries)) discardDrafts()
+    try {
+      if (recovery)
+        await recovery.beforeSubmit('RecordCycleCountItems', {
+          cycleCountId: detail.id,
+          entries: dirtyEntries,
+        })
+      if (await onSaveItems(dirtyEntries)) {
+        if (recovery) await recovery.confirmed()
+        await discardDrafts()
+      }
+    } catch (error) {
+      if (
+        recovery &&
+        isApiErrorResponse(error) &&
+        [400, 403, 404, 409, 422, 429].includes(error.statusCode)
+      )
+        await recovery.rejected()
+      logger.error(error)
+    }
   }
 
   // Enter nhảy sang dòng kế tiếp còn đếm được để nhập liên tục bằng bàn phím.
@@ -368,6 +396,19 @@ export function CycleCountItemsTable({
 
   return (
     <OperationalListPanel aria-label="Dòng kiểm kê">
+      {canRecord && !detail.version && (
+        <p role="status">
+          Phiếu chưa có phiên bản để khôi phục an toàn. Nội dung đang nhập chỉ được giữ trong màn
+          này; lưu kết quả thường xuyên.
+        </p>
+      )}
+      {recovery && <FormDraftNotice draft={recovery} />}
+      <CycleCountLegacyDraftNotice
+        legacy={legacy}
+        error={legacyError}
+        items={detail.items}
+        onImport={importLegacy}
+      />
       <Item size="xs" className="border-b-border shrink-0 p-3">
         <h2 className="mr-2 text-sm font-semibold">Chi tiết kiểm đếm</h2>
         <Tabs
@@ -926,6 +967,8 @@ export function CycleCountItemsTable({
       ) : null}
       {canScan ? (
         <CycleCountScanDialog
+          recoveryScope={`${detail.id}:${detail.recountRound}:${detail.assignedTo}`}
+          recoveryVersion={detail.version ?? ''}
           open={isScanOpen}
           items={items.filter(isRecordable)}
           isPending={isPending}

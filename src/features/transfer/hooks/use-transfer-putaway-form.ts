@@ -4,6 +4,10 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useRef, useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
+import { axiosClient } from '@/lib/axios'
+import { useAuthStore } from '@/stores/auth.store'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { transferPutAwayContentSchema } from '../schemas/transfer-execution-content.schema'
 import type { LookupOption } from '@/features/inbound-request/types/inbound-request.types'
 import {
   createTransferPutAwaySchema,
@@ -36,6 +40,7 @@ export function useTransferPutAwayForm(
   const writeBlocked = useRef(false)
   const scanLock = useRef(false)
   const intent = useRef<PutAwayTransferShipmentRequest | null>(null)
+  const journaledCommand = useRef<string | null>(null)
   const lastWriteSucceeded = useRef(false)
   const autoFilledVersion = useRef('')
   const [reloadRequired, setReloadRequired] = useState(false)
@@ -53,6 +58,22 @@ export function useTransferPutAwayForm(
       zodResolver(createTransferPutAwaySchema(snapshot.current))(values, context, options),
   })
   const fields = useFieldArray({ control: form.control, name: 'entries' })
+  const draftUser = useAuthStore((state) => state.user)
+  const persists = !!draftUser
+  const contentDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'transfer-putaway',
+      sheet?.receipt.transferId,
+      sheet?.receipt.shipmentId,
+    ]),
+    version: JSON.stringify([sheet?.receipt.version, sheet?.planVersion]),
+    enabled: persists && canAct && !!sheet,
+    parse: (value) => transferPutAwayContentSchema.parse(value),
+  })
   const isDirty = form.formState.isDirty
   useEffect(() => {
     if (!sheet) return
@@ -72,9 +93,15 @@ export function useTransferPutAwayForm(
     }
   }, [form, sheet])
   const blocked =
-    !canAct || reloadRequired || unknownResult || mutation.isPending || findSlot.isPending
+    !canAct ||
+    reloadRequired ||
+    unknownResult ||
+    mutation.isPending ||
+    findSlot.isPending ||
+    (persists && contentDraft.phase !== 'ready')
   const canEdit = () =>
     canAct &&
+    (!persists || contentDraft.phase === 'ready') &&
     !writeBlocked.current &&
     !reloadRequired &&
     !unknownResult &&
@@ -84,12 +111,18 @@ export function useTransferPutAwayForm(
   async function send(request: PutAwayTransferShipmentRequest) {
     if (!snapshot.current || lock.current || scanLock.current) return false
     lock.current = true
+    const wasUncertain = unknownResult
     try {
+      if (persists && journaledCommand.current !== request.commandId) {
+        await contentDraft.beforeSubmit('PutAwayTransferShipment', request)
+        journaledCommand.current = request.commandId
+      }
       await mutation.mutateAsync({
         transferId: snapshot.current.receipt.transferId,
         shipmentId: snapshot.current.receipt.shipmentId,
         request,
       })
+      if (persists) await contentDraft.confirmed()
       intent.current = null
       lastWriteSucceeded.current = true
       writeBlocked.current = true
@@ -102,10 +135,11 @@ export function useTransferPutAwayForm(
       const result = describeTransferError(error, 'Không thể cất hàng điều chuyển.')
       setNotice(result.message)
       toast.error(result.message)
-      if (result.kind === 'unknown-result') {
+      if (result.kind === 'unknown-result' || wasUncertain) {
         writeBlocked.current = true
         setUnknownResult(true)
       } else {
+        if (persists) await contentDraft.rejected()
         intent.current = null
         if (result.kind === 'conflict') {
           writeBlocked.current = true
@@ -120,6 +154,7 @@ export function useTransferPutAwayForm(
   }
 
   return {
+    contentDraft: persists && canAct ? contentDraft : undefined,
     form,
     fields: fields.fields,
     blocked,

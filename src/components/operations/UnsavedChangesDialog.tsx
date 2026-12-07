@@ -15,21 +15,31 @@ interface UnsavedChangesDialogProps {
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
   readonly onDiscard: () => void
+  readonly onKeep?: () => void
 }
 
-export function UnsavedChangesDialog({ open, onOpenChange, onDiscard }: UnsavedChangesDialogProps) {
+export function UnsavedChangesDialog({
+  open,
+  onOpenChange,
+  onDiscard,
+  onKeep,
+}: UnsavedChangesDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Bỏ các thay đổi chưa lưu?</AlertDialogTitle>
           <AlertDialogDescription>
-            Thông tin vừa nhập sẽ không được lưu. Bạn có thể tiếp tục chỉnh sửa hoặc xác nhận rời
-            form.
+            {onKeep
+              ? 'Giữ nội dung nhập dở trên trình duyệt này hoặc bỏ thay đổi trước khi rời form.'
+              : 'Thông tin vừa nhập sẽ không được lưu. Bạn có thể tiếp tục chỉnh sửa hoặc xác nhận rời form.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Tiếp tục chỉnh sửa</AlertDialogCancel>
+          {onKeep && (
+            <AlertDialogAction onClick={onKeep}>Giữ nội dung và rời form</AlertDialogAction>
+          )}
           <AlertDialogAction onClick={onDiscard}>Bỏ thay đổi</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

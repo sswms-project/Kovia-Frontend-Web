@@ -68,6 +68,7 @@ export function createStockIssueRequestSchemaWithUnits(
 }
 
 export const recordStockPickingLineSchema = z.object({
+  localQuantityText: z.string().max(100).optional(),
   destinationStagingSlotId: z.string().optional(),
   stagingSlotCode: z.string().optional(),
   stagingPath: z.string().optional(),

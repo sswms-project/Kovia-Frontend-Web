@@ -33,6 +33,13 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { formatApiError, getApiErrorMessage } from '@/lib/api-error'
 import { toOperationalDateTimeInput } from '@/lib/operational-date-time'
 import { logger } from '@/lib/logger'
+import { axiosClient } from '@/lib/axios'
+import { useAuthStore } from '@/stores/auth.store'
+import { useMeQuery } from '@/features/auth/hooks/use-auth'
+import { P } from '@/config/permissionCodes'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
+import { stockIssueContentSchema } from '../schemas/stock-issue-content.schema'
 import { APP_ROUTES } from '@/routes/app-routes'
 import {
   STOCK_ISSUE_ATTACHMENT_EXTENSIONS,
@@ -89,6 +96,7 @@ export default function StockIssueRequestFormPage({
   const requestCodeSessionKey = `${codeInstanceId}:request:${requestCodeSession}`
   const hydratedRequestId = useRef<string | null>(null)
   const editingVersion = useRef('')
+  const [contentSnapshot, setContentSnapshot] = useState({ id: '', version: '' })
   const editingIssueTime = useRef<string | null>(null)
   const [warehouseSearchText, setWarehouseSearchText] = useState('')
   const [recipientSearchText, setRecipientSearchText] = useState('')
@@ -137,6 +145,33 @@ export default function StockIssueRequestFormPage({
 
   const detailQuery = useStockIssueRequestQuery(stockIssueRequestId ?? null)
   const editingActions = useStockIssueEditingActions(stockIssueRequestId ?? '')
+  const draftUser = useAuthStore((state) => state.user)
+  const meQuery = useMeQuery()
+  const localDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'stock-issue-request',
+      stockIssueRequestId ?? 'new',
+    ]),
+    version: isEditing
+      ? contentSnapshot.id === stockIssueRequestId
+        ? contentSnapshot.version
+        : (detailQuery.data?.version ?? '')
+      : 'create-v1',
+    enabled:
+      !!draftUser &&
+      meQuery.isSuccess &&
+      !aiDraftId &&
+      (isEditing
+        ? !!editingActions.data?.allowedActions.includes('Update') &&
+          !!detailQuery.data &&
+          canEditStockIssueRequest(detailQuery.data.status)
+        : !!meQuery.data?.permissions.includes(P.STOCK_ISSUE_REQUESTS_CREATE)),
+    parse: (value) => stockIssueContentSchema.parse(value),
+  })
   const warehousesQuery = useWarehousesQuery({
     top: LOOKUP_PAGE_SIZE,
     skip: 0,
@@ -247,6 +282,7 @@ export default function StockIssueRequestFormPage({
     })
     hydratedRequestId.current = detail.id
     editingVersion.current = detail.version ?? ''
+    setContentSnapshot({ id: detail.id, version: detail.version ?? '' })
     editingIssueTime.current = detail.issueTime ?? null
   }, [detailQuery.data, form])
 
@@ -376,12 +412,17 @@ export default function StockIssueRequestFormPage({
       })),
     }
     try {
+      if (!aiDraftId)
+        await localDraft.beforeSubmit(
+          stockIssueRequestId ? 'UpdateStockIssueRequest' : 'CreateStockIssueRequest'
+        )
       if (stockIssueRequestId) {
         await updateMutation.mutateAsync({
           ...request,
           stockIssueRequestId,
           expectedVersion: editingVersion.current,
         })
+        if (!aiDraftId) await localDraft.confirmed()
         form.reset(values)
         toast.success('Đã lưu thay đổi của yêu cầu xuất kho.')
         router.push(APP_ROUTES.stockIssueRequestDetail(stockIssueRequestId) as Route)
@@ -392,6 +433,7 @@ export default function StockIssueRequestFormPage({
         ...request,
         stockIssueRequestCode: values.stockIssueRequestCode || null,
       })
+      if (!aiDraftId) await localDraft.confirmed()
       aiDraft.complete(created.data)
       const failedUploads = await uploadAttachments(created.data)
       if (failedUploads.length > 0)
@@ -409,6 +451,7 @@ export default function StockIssueRequestFormPage({
           note: '',
           lines: [{ ...EMPTY_LINE }],
         })
+        if (!aiDraftId) localDraft.retry()
         requestCodeSuggestion.resetSession()
         setRequestCodeSession((current) => current + 1)
         return
@@ -416,6 +459,10 @@ export default function StockIssueRequestFormPage({
       form.reset(values)
       router.push(APP_ROUTES.stockIssueRequestDetail(created.data) as Route)
     } catch (error) {
+      const status =
+        error && typeof error === 'object' && 'statusCode' in error ? Number(error.statusCode) : 0
+      if (!aiDraftId && [400, 403, 404, 409, 422, 429].includes(status))
+        await localDraft.rejected().catch(logger.error)
       logger.error(formatApiError(error))
       toast.error(
         getApiErrorMessage(
@@ -520,85 +567,93 @@ export default function StockIssueRequestFormPage({
 
   return (
     <>
-      <StockIssueRequestForm
-        title={
-          isEditing
-            ? `Chỉnh sửa ${detailQuery.data?.stockIssueRequestCode ?? 'yêu cầu xuất kho'}`
-            : 'Tạo yêu cầu xuất kho'
-        }
-        notice={
-          aiDraftId && !isEditing ? (
-            <AiDraftPrefillNotice isLoading={aiDraft.isLoading} error={aiDraft.error} />
-          ) : null
-        }
-        isEditing={isEditing}
-        form={form}
-        fields={fieldArray.fields}
-        warehouseOptions={warehouseOptions}
-        selectedWarehouseOption={
-          warehouseOption ??
-          aiDraft.warehouseOption ??
-          (savedRequest
-            ? { value: savedRequest.warehouseId, label: savedRequest.warehouseName }
-            : undefined)
-        }
-        recipientOptions={recipientOptions}
-        selectedRecipientOption={
-          recipientOption ??
-          aiDraft.recipientOption ??
-          (savedRequest
-            ? {
-                value: savedRequest.stockRecipientId,
-                label: `${savedRequest.recipientCode} · ${savedRequest.stockRecipientName}`,
-              }
-            : undefined)
-        }
-        recipientSnapshot={recipientSnapshot}
-        productOptions={productOptions}
-        selectedProductOptions={Object.fromEntries(
-          Object.values(productsById).map((product) => [
-            product.id,
-            { value: product.id, label: productLabel(product.sku, product.productName) },
-          ])
-        )}
-        productsById={productsById}
-        attachments={attachments}
-        isWarehouseSearchLoading={warehousesQuery.isFetching}
-        isRecipientSearchLoading={recipientsQuery.isFetching}
-        isProductSearchLoading={productsQuery.isFetching}
-        isPending={isPending}
-        codeSuggestionStatus={
-          isEditing
-            ? undefined
-            : nextRequestCode.isFetching
-              ? 'loading'
-              : nextRequestCode.isError
-                ? 'error'
-                : 'ready'
-        }
-        onCodeChange={requestCodeSuggestion.markEdited}
-        onWarehouseSearchChange={setWarehouseSearchText}
-        onRecipientSearchChange={setRecipientSearchText}
-        onProductSearchChange={handleProductSearchChange}
-        onProductSelect={rememberProduct}
-        onRecipientSelect={(option) => option && setRecipientOption(option)}
-        onWarehouseSelect={changeWarehouse}
-        onQuickCreateRecipient={() => {
-          recipientForm.reset(emptyStockRecipientFormValues)
-          codeSuggestion.resetSession()
-          setCodeSession((value) => value + 1)
-          setIsQuickRecipientOpen(true)
-        }}
-        onAddLine={() => fieldArray.append({ ...EMPTY_LINE })}
-        onRemoveLine={fieldArray.remove}
-        onAddAttachments={addAttachments}
-        onRemoveAttachment={(index) =>
-          setAttachments((current) => current.filter((_, position) => position !== index))
-        }
-        onCancel={handleCancel}
-        onSave={() => void form.handleSubmit((values) => save(values, false))()}
-        onSaveAndAddAnother={() => void form.handleSubmit((values) => save(values, true))()}
-      />
+      {!aiDraftId && <FormDraftNotice draft={localDraft} />}
+      {!aiDraftId && (
+        <p className="text-muted-foreground text-xs">
+          Sau khôi phục, kiểm tra lại kho, sản phẩm và đơn vị; tệp đính kèm cần chọn lại.
+        </p>
+      )}
+      <fieldset className="contents" disabled={!aiDraftId && localDraft.phase !== 'ready'}>
+        <StockIssueRequestForm
+          title={
+            isEditing
+              ? `Chỉnh sửa ${detailQuery.data?.stockIssueRequestCode ?? 'yêu cầu xuất kho'}`
+              : 'Tạo yêu cầu xuất kho'
+          }
+          notice={
+            aiDraftId && !isEditing ? (
+              <AiDraftPrefillNotice isLoading={aiDraft.isLoading} error={aiDraft.error} />
+            ) : null
+          }
+          isEditing={isEditing}
+          form={form}
+          fields={fieldArray.fields}
+          warehouseOptions={warehouseOptions}
+          selectedWarehouseOption={
+            warehouseOption ??
+            aiDraft.warehouseOption ??
+            (savedRequest
+              ? { value: savedRequest.warehouseId, label: savedRequest.warehouseName }
+              : undefined)
+          }
+          recipientOptions={recipientOptions}
+          selectedRecipientOption={
+            recipientOption ??
+            aiDraft.recipientOption ??
+            (savedRequest
+              ? {
+                  value: savedRequest.stockRecipientId,
+                  label: `${savedRequest.recipientCode} · ${savedRequest.stockRecipientName}`,
+                }
+              : undefined)
+          }
+          recipientSnapshot={recipientSnapshot}
+          productOptions={productOptions}
+          selectedProductOptions={Object.fromEntries(
+            Object.values(productsById).map((product) => [
+              product.id,
+              { value: product.id, label: productLabel(product.sku, product.productName) },
+            ])
+          )}
+          productsById={productsById}
+          attachments={attachments}
+          isWarehouseSearchLoading={warehousesQuery.isFetching}
+          isRecipientSearchLoading={recipientsQuery.isFetching}
+          isProductSearchLoading={productsQuery.isFetching}
+          isPending={isPending}
+          codeSuggestionStatus={
+            isEditing
+              ? undefined
+              : nextRequestCode.isFetching
+                ? 'loading'
+                : nextRequestCode.isError
+                  ? 'error'
+                  : 'ready'
+          }
+          onCodeChange={requestCodeSuggestion.markEdited}
+          onWarehouseSearchChange={setWarehouseSearchText}
+          onRecipientSearchChange={setRecipientSearchText}
+          onProductSearchChange={handleProductSearchChange}
+          onProductSelect={rememberProduct}
+          onRecipientSelect={(option) => option && setRecipientOption(option)}
+          onWarehouseSelect={changeWarehouse}
+          onQuickCreateRecipient={() => {
+            recipientForm.reset(emptyStockRecipientFormValues)
+            codeSuggestion.resetSession()
+            setCodeSession((value) => value + 1)
+            setIsQuickRecipientOpen(true)
+          }}
+          onAddLine={() => fieldArray.append({ ...EMPTY_LINE })}
+          onRemoveLine={fieldArray.remove}
+          onAddAttachments={addAttachments}
+          onRemoveAttachment={(index) =>
+            setAttachments((current) => current.filter((_, position) => position !== index))
+          }
+          onCancel={handleCancel}
+          onSave={() => void form.handleSubmit((values) => save(values, false))()}
+          onSaveAndAddAnother={() => void form.handleSubmit((values) => save(values, true))()}
+        />
+      </fieldset>
       <StockRecipientFormDialog
         open={isQuickRecipientOpen}
         title="Thêm nhanh đơn vị nhận hàng"
@@ -616,7 +671,30 @@ export default function StockIssueRequestFormPage({
       <UnsavedChangesDialog
         open={showLeaveDialog}
         onOpenChange={setShowLeaveDialog}
-        onDiscard={leavePage}
+        onKeep={
+          !aiDraftId
+            ? () => {
+                void localDraft
+                  .keep()
+                  .then(leavePage)
+                  .catch((error) => {
+                    logger.error(error)
+                    toast.error(getApiErrorMessage(error))
+                  })
+              }
+            : undefined
+        }
+        onDiscard={() => {
+          if (aiDraftId) leavePage()
+          else
+            void localDraft
+              .discard()
+              .then(leavePage)
+              .catch((error) => {
+                logger.error(error)
+                toast.error(getApiErrorMessage(error))
+              })
+        }}
       />
     </>
   )

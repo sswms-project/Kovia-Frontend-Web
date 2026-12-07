@@ -4,6 +4,10 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { useAuthStore } from '@/stores/auth.store'
+import { axiosClient } from '@/lib/axios'
+import { transferLegacyReceiptContentSchema } from '../schemas/transfer-execution-content.schema'
 import {
   createTransferReceiptSchema,
   type TransferReceiptFormValues,
@@ -53,6 +57,22 @@ export function useTransferReceiveForm(
     defaultValues: { entries: [] },
   })
   const entries = useFieldArray({ control: form.control, name: 'entries' })
+  const user = useAuthStore((state) => state.user)
+  const persists = !!user
+  const contentDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      user?.tenantId,
+      user?.id,
+      'transfer-legacy-receive',
+      transferId,
+      shipmentId,
+    ]),
+    version: JSON.stringify([sheet?.version, sheet?.planVersion]),
+    enabled: persists && canAct && !!sheet,
+    parse: (value) => transferLegacyReceiptContentSchema.parse(value),
+  })
   const findSlotMutation = useFindReceivableSlotMutation()
   const receiveMutation = useReceiveTransferShipmentMutation()
   const [slotPathById, setSlotPathById] = useState<Record<string, string>>({})
@@ -80,8 +100,12 @@ export function useTransferReceiveForm(
     () => new Map((sheet?.lines ?? []).map((line) => [line.lineId, line])),
     [sheet?.lines]
   )
-  const blocked = !canAct || reloadRequired || receiveMutation.isPending
-  const mayEdit = () => canAct && !reloadRequired && !writeLock.current && !scanLock.current
+  const blocked =
+    !canAct ||
+    reloadRequired ||
+    receiveMutation.isPending ||
+    (persists && contentDraft.phase !== 'ready')
+  const mayEdit = () => !blocked && !writeLock.current && !scanLock.current
 
   async function scanSlot(index: number, code: string): Promise<boolean> {
     if (!sheet || !mayEdit()) return false
@@ -207,7 +231,7 @@ export function useTransferReceiveForm(
     if (!mayEdit()) return
     writeLock.current = true
     try {
-      await receiveMutation.mutateAsync({
+      const request = {
         transferId,
         shipmentId,
         request: toReceiveRequest(
@@ -215,12 +239,16 @@ export function useTransferReceiveForm(
           snapshot.current.version,
           snapshot.current.planVersion
         ),
-      })
+      }
+      if (persists) await contentDraft.beforeSubmit('ReceiveLegacyTransfer', request)
+      await receiveMutation.mutateAsync(request)
+      if (persists) await contentDraft.confirmed()
       setIsConfirmOpen(false)
       toast.success('Đã nhận đợt hàng, tồn kho đã được cập nhật.')
     } catch (error) {
       setIsConfirmOpen(false)
       const result = describeTransferError(error, 'Không thể nhận đợt hàng.')
+      if (persists && result.kind !== 'unknown-result') await contentDraft.rejected()
       setNotice(
         result.kind === 'unknown-result'
           ? 'Chưa xác định được kết quả nhận hàng. Tải lại để kiểm tra trước khi thao tác tiếp; số lượng đang nhập được giữ lại.'
@@ -233,6 +261,7 @@ export function useTransferReceiveForm(
   }
 
   return {
+    contentDraft: persists && canAct ? contentDraft : undefined,
     form,
     fields: entries.fields,
     lineById,

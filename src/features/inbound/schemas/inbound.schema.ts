@@ -73,6 +73,7 @@ export const receiptLineSchema = z
   })
 
 export const goodsReceiptSchema = z.object({
+  localReceivingSlotId: z.string().optional(),
   receiptCode: z
     .string()
     .trim()

@@ -1,4 +1,6 @@
 import type { UseFormReturn } from 'react-hook-form'
+import type { ComponentProps } from 'react'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -18,6 +20,7 @@ import { matchesReturnLocationCode } from '../../utils/return-location-scan'
 import { RestockReturnLine } from './RestockReturnLine'
 
 interface RestockReturnDialogProps {
+  readonly recovery?: ComponentProps<typeof FormDraftNotice>['draft']
   readonly item: GoodsReturnRequestSummary | null
   readonly form: UseFormReturn<RestockReturnFormValues>
   readonly options: GoodsReturnRestockOptions['items']
@@ -32,6 +35,7 @@ interface RestockReturnDialogProps {
 }
 
 export function RestockReturnDialog({
+  recovery,
   item,
   form,
   options,
@@ -58,7 +62,8 @@ export function RestockReturnDialog({
   ).length
   const incomplete = !item || lines.length !== item.items.length || verified !== lines.length
   const locked = isPending || isUncertain
-  const disabled = locked || isLoading || Boolean(error)
+  const disabled =
+    locked || isLoading || Boolean(error) || (!!recovery && recovery.phase !== 'ready')
   return (
     <Dialog
       open={Boolean(item)}
@@ -78,6 +83,7 @@ export function RestockReturnDialog({
             Đã kiểm tra {verified}/{lines.length} dòng
           </p>
         </DialogHeader>
+        {recovery && <FormDraftNotice draft={recovery} />}
         {item && (
           <form
             className="flex min-h-0 flex-1 flex-col gap-3"
@@ -94,7 +100,7 @@ export function RestockReturnDialog({
               </Alert>
             )}
             <fieldset
-              disabled={locked}
+              disabled={disabled}
               className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain"
             >
               {isLoading && <p role="status">Đang kiểm tra vị trí nhận hàng…</p>}

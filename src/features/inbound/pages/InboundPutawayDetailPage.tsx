@@ -15,6 +15,11 @@ import {
 } from '@/components/operations/OperationalState'
 import { useWarehouseLayoutQuery } from '@/features/warehouse/hooks/use-warehouse'
 import { logger } from '@/lib/logger'
+import { axiosClient } from '@/lib/axios'
+import { useAuthStore } from '@/stores/auth.store'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
+import { putawayContentSchema } from '../schemas/putaway-content.schema'
 import { queryKeys } from '@/lib/query-keys'
 import { getApiErrorCode, getApiErrorMessage, isApiErrorResponse } from '@/lib/api-error'
 import { APP_ROUTES } from '@/routes/app-routes'
@@ -168,6 +173,33 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
     resetOptions: { keepDirtyValues: true },
   })
   const fieldArray = useFieldArray({ control: form.control, name: 'lines' })
+  const draftUser = useAuthStore((state) => state.user)
+  const [editingSnapshot, setEditingSnapshot] = useState<{ id: string; version: string } | null>(
+    null
+  )
+  if (receiptQuery.data?.version && editingSnapshot?.id !== receiptId)
+    setEditingSnapshot({ id: receiptId, version: receiptQuery.data.version })
+  const persistenceEnabled =
+    !!draftUser &&
+    !!receiptQuery.data &&
+    !!allowedActionsQuery.data?.allowedActions.some(
+      (action) => action === 'PutAway' || action === 'PlanPutAway'
+    )
+  const contentDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'inbound-putaway',
+      receiptId,
+    ]),
+    version: editingSnapshot?.version ?? receiptQuery.data?.version ?? '',
+    enabled: persistenceEnabled,
+    parse: (value) => putawayContentSchema.parse(value),
+  })
+  const staleContent = !!editingSnapshot && editingSnapshot.version !== receiptQuery.data?.version
+  const journaledCommand = useRef<string | null>(null)
   const cancelForm = useForm<CancelPutawayTaskFormValues>({
     resolver: zodResolver(cancelPutawayTaskSchema),
     defaultValues: { reason: '', hasUnrecordedPhysicalMovement: false },
@@ -178,6 +210,7 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
   )
   const suggestion = usePutawayFormSuggestions({
     autoFill:
+      (!persistenceEnabled || (contentDraft.phase === 'ready' && !staleContent)) &&
       allowedActionsQuery.data?.allowedActions.includes('PlanPutAway') === true &&
       !layoutQuery.isFetching &&
       !layoutQuery.isError &&
@@ -268,6 +301,10 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
     if (submitting.current) return
     const receipt = receiptQuery.data
     if (!receipt) return
+    if (!pendingRequest.current && staleContent) {
+      toast.error('Phiếu đã đổi phiên bản. Tải lại để đối chiếu trước khi cất.')
+      return
+    }
     if (!pendingRequest.current) {
       const allocation = getPutawayAllocationState(values.lines, receipt.items, slots)
       if (!allocation.canSubmit) {
@@ -315,7 +352,7 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
               ...(confirmedSlotCode ? { confirmedSlotCode } : {}),
             })
           ),
-          expectedVersion: receipt.version,
+          expectedVersion: editingSnapshot?.version ?? receipt.version,
           commandId: crypto.randomUUID(),
           ...(needsReason
             ? {
@@ -333,7 +370,12 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
     submitting.current = true
     const command = pendingRequest.current
     try {
+      if (persistenceEnabled && journaledCommand.current !== command.request.commandId) {
+        await contentDraft.beforeSubmit('PutAwayGoodsReceipt', command)
+        journaledCommand.current = command.request.commandId
+      }
       await mutation.mutateAsync(command)
+      if (persistenceEnabled) await contentDraft.confirmed()
       pendingRequest.current = null
       setHasUncertainSubmission(false)
       toast.success('Đã ghi nhận cất hàng vào vị trí lưu trữ.')
@@ -350,8 +392,10 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
         !hasUncertainSubmission &&
         isApiErrorResponse(error) &&
         [400, 401, 403, 404, 409, 422].includes(error.statusCode)
-      if (rejected) pendingRequest.current = null
-      else setHasUncertainSubmission(true)
+      if (rejected) {
+        if (persistenceEnabled) await contentDraft.rejected()
+        pendingRequest.current = null
+      } else setHasUncertainSubmission(true)
       if (rejected && getApiErrorCode(error) === 'PUTAWAY_HELD_SLOT_REASON_REQUIRED')
         setHeldSlotNotice(error.message)
       const message = rejected
@@ -414,7 +458,13 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
     savingPlan.current = true
     setIsSavingPlan(true)
     try {
+      if (persistenceEnabled)
+        await contentDraft.beforeSubmit('SavePutAwayPlan', { receiptId, request })
       await savePlanMutation.mutateAsync({ receiptId, request })
+      if (persistenceEnabled) {
+        await contentDraft.confirmed()
+        contentDraft.retry()
+      }
       setLastSavedPlan({
         receiptId,
         version: receipt.version,
@@ -427,6 +477,12 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
         if (canAssign) openAssign(receipt)
       }
     } catch (error) {
+      if (
+        persistenceEnabled &&
+        isApiErrorResponse(error) &&
+        [400, 403, 404, 409, 422, 429].includes(error.statusCode)
+      )
+        await contentDraft.rejected()
       toast.error(
         getApiErrorMessage(
           error,
@@ -590,6 +646,10 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
     !['Completed', 'Cancelled'].includes(receipt.putAwayTaskExecutionStatus)
   return (
     <>
+      {persistenceEnabled && <FormDraftNotice draft={contentDraft} />}
+      {staleContent && (
+        <p role="alert">Phiếu đã thay đổi. Tải lại trang để đối chiếu trước khi tiếp tục.</p>
+      )}
       {allowedActionsQuery.data?.allowedActions.includes('IsolateDamage') && (
         <div className="shrink-0 py-3">
           <Button variant="outline" onClick={damageIsolation.open}>
@@ -598,68 +658,80 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
         </div>
       )}
       <ReceiptDamageIsolationDialog state={damageIsolation} />
-      <PutawayForm
-        receipt={receipt}
-        form={form}
-        fields={fieldArray.fields}
-        slots={slots}
-        isPending={mutation.isPending || cancelMutation.isPending || reconcileMutation.isPending}
-        hasUncertainSubmission={hasUncertainSubmission}
-        planDeviation={{ offPlanRows: planDeviation.offPlanRows, requiresReason }}
-        heldWarnings={heldRows.warnings}
-        deviationTitle={
-          planDeviation.requiresReason
-            ? undefined
-            : heldSlotNotice !== null || heldRows.requiresReason
-              ? (heldSlotNotice ?? 'Bạn đang cất vào vị trí đang chừa cho hàng sắp về')
-              : `Chưa quét mã cho ${scanRows.missing.length} vị trí được giao — chọn lý do để quản lý kiểm tra`
+      <fieldset
+        className="flex min-h-0 min-w-0 flex-1 flex-col border-0 p-0"
+        disabled={
+          persistenceEnabled &&
+          !hasUncertainSubmission &&
+          (contentDraft.phase !== 'ready' || staleContent)
         }
-        scan={
-          isPlanning || scanRows.required.length === 0
-            ? undefined
-            : {
-                requiredCount: scanRows.required.length,
-                confirmedCount: scanRows.required.length - scanRows.missing.length,
-                skipRequested: scanSkipped,
-                onSkip: () => setScanSkipped(true),
-              }
-        }
-        evidence={evidence}
-        suggestion={suggestion}
-        canPlan={canPlan}
-        lockedReason={lockedReason}
-        planning={
-          isPlanning
-            ? {
-                assigneeName: receipt.putAwayAssignedToName,
-                isSaving: isSavingPlan || savePlanMutation.isPending,
-                hasChanges: hasPlanChanges,
-                hasSavedPlan: Boolean(
-                  receipt.putAwayPlanUpdatedAt ||
-                  receipt.items.some((item) => item.putAwayPlan.length > 0) ||
-                  lastSavedPlan?.receiptId === receiptId
-                ),
-                canSavePlan: canPlan,
-                canAssign,
-                onSavePlan: () => void savePlanAndNotify(receipt),
-                onAssign: () => openAssign(receipt),
-              }
-            : undefined
-        }
-        onPlan={planEditor.open}
-        canCancel={canCancel}
-        cancelLabel={
-          receipt.putAwayTaskRequiresReconciliation ? 'Hoàn tất đối soát hủy' : 'Hủy phần còn lại'
-        }
-        onCancel={() => setCancelOpen(true)}
-        onApplyPlan={() => applyPlan(receipt)}
-        onAdd={(itemId) => addAllocation(receipt, itemId)}
-        onRemove={fieldArray.remove}
-        onSubmit={() =>
-          hasUncertainSubmission ? void submit(form.getValues()) : void form.handleSubmit(submit)()
-        }
-      />
+      >
+        <PutawayForm
+          receipt={receipt}
+          form={form}
+          fields={fieldArray.fields}
+          slots={slots}
+          isPending={mutation.isPending || cancelMutation.isPending || reconcileMutation.isPending}
+          hasUncertainSubmission={hasUncertainSubmission}
+          planDeviation={{ offPlanRows: planDeviation.offPlanRows, requiresReason }}
+          heldWarnings={heldRows.warnings}
+          deviationTitle={
+            planDeviation.requiresReason
+              ? undefined
+              : heldSlotNotice !== null || heldRows.requiresReason
+                ? (heldSlotNotice ?? 'Bạn đang cất vào vị trí đang chừa cho hàng sắp về')
+                : `Chưa quét mã cho ${scanRows.missing.length} vị trí được giao — chọn lý do để quản lý kiểm tra`
+          }
+          scan={
+            isPlanning || scanRows.required.length === 0
+              ? undefined
+              : {
+                  requiredCount: scanRows.required.length,
+                  confirmedCount: scanRows.required.length - scanRows.missing.length,
+                  skipRequested: scanSkipped,
+                  onSkip: () => setScanSkipped(true),
+                }
+          }
+          evidence={evidence}
+          suggestion={suggestion}
+          canPlan={canPlan}
+          lockedReason={lockedReason}
+          planning={
+            isPlanning
+              ? {
+                  assigneeName: receipt.putAwayAssignedToName,
+                  isSaving: isSavingPlan || savePlanMutation.isPending,
+                  hasChanges: hasPlanChanges,
+                  hasSavedPlan: Boolean(
+                    receipt.putAwayPlanUpdatedAt ||
+                    receipt.items.some((item) => item.putAwayPlan.length > 0) ||
+                    lastSavedPlan?.receiptId === receiptId
+                  ),
+                  canSavePlan: canPlan,
+                  canAssign,
+                  onSavePlan: () => void savePlanAndNotify(receipt),
+                  onAssign: () => openAssign(receipt),
+                }
+              : undefined
+          }
+          onPlan={planEditor.open}
+          canCancel={canCancel}
+          cancelLabel={
+            receipt.putAwayTaskRequiresReconciliation ? 'Hoàn tất đối soát hủy' : 'Hủy phần còn lại'
+          }
+          onCancel={() => setCancelOpen(true)}
+          onApplyPlan={() => applyPlan(receipt)}
+          onAdd={(itemId) => addAllocation(receipt, itemId)}
+          onRemove={fieldArray.remove}
+          onSubmit={() =>
+            hasUncertainSubmission
+              ? void submit(form.getValues())
+              : void form.handleSubmit(submit)()
+          }
+        />
+      </fieldset>
       <PutawayPlanSheet
+        recovery={planEditor.recovery}
         open={planEditor.isOpen}
         receiptCode={receipt.receiptCode}
         items={planEditor.plannableItems}

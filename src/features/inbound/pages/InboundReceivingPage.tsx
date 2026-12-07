@@ -26,6 +26,13 @@ import {
   isApiErrorResponse,
 } from '@/lib/api-error'
 import { logger } from '@/lib/logger'
+import { axiosClient } from '@/lib/axios'
+import { useAuthStore } from '@/stores/auth.store'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import {
+  receivingContentSchema,
+  documentReviewContentSchema,
+} from '../schemas/receiving-content.schema'
 import { APP_ROUTES } from '@/routes/app-routes'
 import { UnsavedChangesDialog } from '@/components/operations/UnsavedChangesDialog'
 import {
@@ -106,11 +113,6 @@ export default function InboundReceivingPage() {
     selectedTask?.warehouseId,
     `${codeSessionKey}:${currentUserId}`
   )
-  const receivingLocation = useReceivingLocationSelection(
-    selectedTask?.warehouseId,
-    codeSessionKey,
-    !!selectedTask
-  )
   const debouncedSearchText = useDebouncedValue(searchText, 350)
   const [warehouseContext, setWarehouseContext] = useState(warehouseFilter.contextKey)
   if (warehouseContext !== warehouseFilter.contextKey) {
@@ -161,6 +163,15 @@ export default function InboundReceivingPage() {
     defaultValues: { inboundRequestId: '', receiptCode: '', lines: [] },
   })
   const nextCodeQuery = useNextGoodsReceiptCodeQuery(Boolean(selectedTask), codeSessionKey)
+  const localReceivingSlotId = useWatch({ control: form.control, name: 'localReceivingSlotId' })
+  const receivingLocation = useReceivingLocationSelection(
+    selectedTask?.warehouseId,
+    codeSessionKey,
+    !!selectedTask,
+    false,
+    undefined,
+    localReceivingSlotId
+  )
   const codeSuggestion = useCodeSuggestion({
     active: Boolean(selectedTask),
     sessionKey: codeSessionKey,
@@ -179,6 +190,40 @@ export default function InboundReceivingPage() {
       acknowledgeWarehouseMismatch: false,
       lines: [],
     },
+  })
+  const draftUser = useAuthStore((state) => state.user)
+  const draftIdentity = [axiosClient.defaults.baseURL, draftUser?.tenantId, draftUser?.id]
+  const contentDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      ...draftIdentity,
+      'goods-receipt-create',
+      selectedTask?.warehouseId,
+      selectedTask?.inboundRequestId,
+    ]),
+    version: selectedTask?.version ?? '',
+    enabled:
+      !!draftUser &&
+      !!selectedTask &&
+      !!meQuery.data?.permissions.includes(P.GOODS_RECEIPTS_CREATE),
+    parse: (value) => receivingContentSchema.parse(value),
+  })
+  const reviewDraft = useFormDraft({
+    form: importForm,
+    scope: JSON.stringify([...draftIdentity, 'document-review', importId]),
+    version: JSON.stringify([
+      importTask?.version,
+      importQuery.data?.reviewedAt,
+      importQuery.data?.schemaVersion,
+    ]),
+    enabled:
+      !!draftUser &&
+      !!importTask &&
+      !!importId &&
+      !!importQuery.data?.review &&
+      !importQuery.data.goodsReceiptId &&
+      ['NeedsReview', 'ReadyForDraft'].includes(importQuery.data.status),
+    parse: (value) => documentReviewContentSchema.parse(value),
   })
 
   useEffect(() => {
@@ -329,6 +374,7 @@ export default function InboundReceivingPage() {
     if (!importId) return
 
     try {
+      await reviewDraft.beforeSubmit('ReviewInboundDocument')
       const header = {
         documentNumber: values.header.documentNumber.trim(),
         inboundRequestCode: values.header.inboundRequestCode.trim(),
@@ -379,8 +425,12 @@ export default function InboundReceivingPage() {
         })),
       })
       importForm.reset(normalizedValues)
+      await reviewDraft.confirmed()
+      reviewDraft.retry()
       toast.success('Đã lưu điều chỉnh và kiểm tra lại chứng từ.')
     } catch (error) {
+      if (isApiErrorResponse(error) && [400, 403, 404, 409, 422, 429].includes(error.statusCode))
+        await reviewDraft.rejected()
       logger.error(error)
       toast.error('Không thể lưu phần đối chiếu. Vui lòng kiểm tra dữ liệu và thử lại.')
     }
@@ -390,10 +440,14 @@ export default function InboundReceivingPage() {
     if (!importId) return
 
     try {
+      await reviewDraft.beforeSubmit('CreateReceiptFromDocument')
       const response = await createDraftMutation.mutateAsync(importId)
+      await reviewDraft.confirmed()
       setDraftReceiptId(response.data)
       toast.success('Đã tạo phiếu nhận hàng nháp. Mở phiếu để gửi duyệt hoặc xác nhận hàng đến.')
     } catch (error) {
+      if (isApiErrorResponse(error) && [400, 403, 404, 409, 422, 429].includes(error.statusCode))
+        await reviewDraft.rejected()
       logger.error(error)
       toast.error('Không thể tạo phiếu nhận hàng nháp. Vui lòng kiểm tra lại dữ liệu mới nhất.')
     }
@@ -440,12 +494,15 @@ export default function InboundReceivingPage() {
           expiryDate: line.isLotTracked ? line.expiryDate || null : null,
         })),
       }
+      await contentDraft.beforeSubmit('CreateGoodsReceipt')
       const response = await createMutation.mutateAsync(request)
+      await contentDraft.confirmed()
       if (shouldSubmit) {
         try {
           // Missing version is only a compatibility fallback; current BE returns it from creation.
           const version =
             response.version || (await inboundService.getReceipt(response.data)).data.version
+          await contentDraft.beforeSubmit('SubmitGoodsReceipt')
           await submitMutation.mutateAsync({
             receiptId: response.data,
             expectedVersion: version,
@@ -454,6 +511,7 @@ export default function InboundReceivingPage() {
               : null,
             ...refusalPayload,
           })
+          await contentDraft.confirmed()
         } catch (error) {
           if (isApiErrorResponse(error)) logger.warn(formatApiError(error))
           else logger.error(error)
@@ -475,6 +533,8 @@ export default function InboundReceivingPage() {
       setSelectedTask(null)
       form.reset()
     } catch (error) {
+      if (isApiErrorResponse(error) && [400, 403, 404, 409, 422, 429].includes(error.statusCode))
+        await contentDraft.rejected()
       if (isApiErrorResponse(error)) logger.warn(formatApiError(error))
       else logger.error(error)
       const message = getApiErrorMessage(
@@ -626,10 +686,17 @@ export default function InboundReceivingPage() {
         onUnassign={assignment.onUnassign}
       />
       <ReceiveGoodsDialog
+        recovery={contentDraft}
         receivingLocationField={
           <>
             <ReceivingLocationPicker
-              state={receivingLocation}
+              state={{
+                ...receivingLocation,
+                choose: (id) => {
+                  receivingLocation.choose(id)
+                  form.setValue('localReceivingSlotId', id, { shouldDirty: true })
+                },
+              }}
               disabled={createMutation.isPending || submitMutation.isPending}
             />
             {receiptLines.some((line) => (line.rejectedQty ?? 0) > 0) && (
@@ -644,12 +711,24 @@ export default function InboundReceivingPage() {
         form={form}
         isPending={isPending}
         onOpenChange={(open) => {
-          if (!open && !isPending) setSelectedTask(null)
+          if (!open && !isPending) {
+            const close = () => setSelectedTask(null)
+            if (contentDraft.phase === 'ready' && form.formState.isDirty)
+              void contentDraft
+                .keep()
+                .then(close)
+                .catch((error) => {
+                  logger.error(error)
+                  toast.error('Chưa lưu được nội dung nhập dở.')
+                })
+            else close()
+          }
         }}
         onSaveDraft={() => void form.handleSubmit((values) => save(values, false))()}
         onSaveAndSubmit={() => void form.handleSubmit((values) => save(values, true))()}
       />
       <InboundDocumentImportDialog
+        recovery={reviewDraft}
         task={importTask}
         file={importFile}
         importData={importQuery.data ?? null}
@@ -689,9 +768,33 @@ export default function InboundReceivingPage() {
       <UnsavedChangesDialog
         open={isDiscardImportOpen}
         onOpenChange={setIsDiscardImportOpen}
+        onKeep={
+          reviewDraft.phase === 'ready'
+            ? () => {
+                void reviewDraft
+                  .keep()
+                  .then(() => {
+                    resetImport()
+                    setIsDiscardImportOpen(false)
+                  })
+                  .catch((error) => {
+                    logger.error(error)
+                    toast.error('Chưa lưu được nội dung rà soát.')
+                  })
+              }
+            : undefined
+        }
         onDiscard={() => {
-          resetImport()
-          setIsDiscardImportOpen(false)
+          void reviewDraft
+            .discard()
+            .then(() => {
+              resetImport()
+              setIsDiscardImportOpen(false)
+            })
+            .catch((error) => {
+              logger.error(error)
+              toast.error('Chưa bỏ được bản lưu. Không thay đổi dữ liệu.')
+            })
         }}
       />
     </div>

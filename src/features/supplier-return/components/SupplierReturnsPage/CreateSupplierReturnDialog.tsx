@@ -1,7 +1,8 @@
 'use client'
 
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, type ComponentProps } from 'react'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import { useFieldArray, type UseFormReturn } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import {
@@ -36,6 +37,7 @@ interface Option {
   readonly label: string
 }
 interface CreateSupplierReturnDialogProps {
+  readonly recovery?: ComponentProps<typeof FormDraftNotice>['draft']
   readonly codeSuggestionStatus?: BusinessCodeFieldProps['suggestionStatus']
   readonly onCodeChange?: () => void
   readonly isEditing?: boolean
@@ -136,6 +138,7 @@ function returnLineFromStock(
 }
 export function CreateSupplierReturnDialog(props: CreateSupplierReturnDialogProps) {
   const { form, isPending } = props
+  const recoveryPhase = props.recovery?.phase
   const autoAddedScope = useRef<string | null>(null)
   const lines = useFieldArray({ control: form.control, name: 'lines' })
   const { append } = lines
@@ -169,6 +172,7 @@ export function CreateSupplierReturnDialog(props: CreateSupplierReturnDialogProp
       props.isStocksLoading ||
       props.stocksError ||
       isPending ||
+      (recoveryPhase && recoveryPhase !== 'ready') ||
       lines.fields.length ||
       !stock ||
       stock.returnableQuantity <= 0 ||
@@ -184,6 +188,7 @@ export function CreateSupplierReturnDialog(props: CreateSupplierReturnDialogProp
     props.stocksError,
     props.stocks,
     isPending,
+    recoveryPhase,
     values.sourceGoodsReceiptId,
     selectionScope,
     lines.fields.length,
@@ -217,6 +222,7 @@ export function CreateSupplierReturnDialog(props: CreateSupplierReturnDialogProp
     form.clearErrors('lines')
   }
   const blocked =
+    (!!props.recovery && props.recovery.phase !== 'ready') ||
     isPending ||
     props.isStocksLoading ||
     props.isReceiptsLoading ||
@@ -235,233 +241,243 @@ export function CreateSupplierReturnDialog(props: CreateSupplierReturnDialogProp
           </DialogDescription>
         </DialogHeader>
         {props.notice}
+        {props.recovery && <FormDraftNotice draft={props.recovery} />}
         <form
           onSubmit={form.handleSubmit((value) => {
             if (!blocked) props.onSubmit(value)
           })}
           noValidate
         >
-          <FieldGroup>
-            <BusinessCodeField
-              label="Mã phiếu trả nhà cung cấp"
-              description={
-                props.isEditing
-                  ? 'Mã của phiếu đã lưu.'
-                  : 'Mã được gợi ý, có thể chỉnh sửa. Để trống thì hệ thống tự cấp.'
-              }
-              suggestionStatus={props.isEditing ? undefined : props.codeSuggestionStatus}
-              error={errors.supplierReturnCode}
-              inputProps={{
-                ...form.register('supplierReturnCode', { onChange: props.onCodeChange }),
-                id: 'supplier-return-code',
-                maxLength: 40,
-                placeholder: 'VD: THNCC000001',
-                disabled: isPending,
-                readOnly: props.isEditing,
-              }}
-            />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field data-invalid={Boolean(errors.warehouseId)}>
-                <FieldLabel htmlFor="supplier-return-warehouse">Kho</FieldLabel>
-                <NativeSelect
-                  id="supplier-return-warehouse"
-                  className="w-full"
-                  disabled={isPending}
-                  aria-invalid={Boolean(errors.warehouseId)}
-                  {...form.register('warehouseId', { onChange: clearSource })}
-                >
-                  <NativeSelectOption value="">Chọn kho</NativeSelectOption>
-                  {props.warehouses.map((item) => (
-                    <NativeSelectOption key={item.id} value={item.id}>
-                      {item.label}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-                <FieldError errors={[errors.warehouseId]} />
-              </Field>
-              <Field data-invalid={Boolean(errors.supplierId)}>
-                <FieldLabel htmlFor="supplier-return-supplier">Nhà cung cấp</FieldLabel>
-                <NativeSelect
-                  id="supplier-return-supplier"
-                  className="w-full"
-                  disabled={isPending}
-                  aria-invalid={Boolean(errors.supplierId)}
-                  {...form.register('supplierId', { onChange: clearSource })}
-                >
-                  <NativeSelectOption value="">Chọn nhà cung cấp</NativeSelectOption>
-                  {props.suppliers.map((item) => (
-                    <NativeSelectOption key={item.id} value={item.id}>
-                      {item.label}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-                <FieldError errors={[errors.supplierId]} />
-              </Field>
-            </div>
-            <Field data-invalid={Boolean(errors.sourceGoodsReceiptId)}>
-              <FieldLabel htmlFor="supplier-return-source">Phiếu nhận hàng nguồn</FieldLabel>
-              <LookupCombobox
-                id="supplier-return-source"
-                key={`${values.warehouseId}:${values.supplierId}`}
-                value={values.sourceGoodsReceiptId}
-                options={props.receipts.map((item) => ({ value: item.id, label: item.label }))}
-                selectedOption={
-                  props.selectedReceipt
-                    ? { value: props.selectedReceipt.id, label: props.selectedReceipt.label }
-                    : undefined
+          <fieldset
+            disabled={isPending || (!!props.recovery && props.recovery.phase !== 'ready')}
+            className="min-w-0"
+          >
+            <FieldGroup>
+              <BusinessCodeField
+                label="Mã phiếu trả nhà cung cấp"
+                description={
+                  props.isEditing
+                    ? 'Mã của phiếu đã lưu.'
+                    : 'Mã được gợi ý, có thể chỉnh sửa. Để trống thì hệ thống tự cấp.'
                 }
-                placeholder={
-                  !values.warehouseId || !values.supplierId
-                    ? 'Chọn kho và NCC trước'
-                    : 'Tìm mã phiếu nhận hàng…'
-                }
-                emptyMessage="Không có phiếu nhận phù hợp"
-                ariaLabel="Phiếu nhận hàng nguồn"
-                isLoading={props.isReceiptsLoading}
-                isInvalid={Boolean(errors.sourceGoodsReceiptId)}
-                disabled={
-                  !values.warehouseId ||
-                  !values.supplierId ||
-                  isPending ||
-                  Boolean(props.receiptsError)
-                }
-                onSearchChange={props.onReceiptSearchChange}
-                onChange={(value) => {
-                  if (value === values.sourceGoodsReceiptId) return
-                  form.setValue('sourceGoodsReceiptId', value, {
-                    shouldDirty: true,
-                    shouldValidate: true,
-                  })
-                  lines.replace([])
-                  props.onStockSearchChange('')
+                suggestionStatus={props.isEditing ? undefined : props.codeSuggestionStatus}
+                error={errors.supplierReturnCode}
+                inputProps={{
+                  ...form.register('supplierReturnCode', { onChange: props.onCodeChange }),
+                  id: 'supplier-return-code',
+                  maxLength: 40,
+                  placeholder: 'VD: THNCC000001',
+                  disabled: isPending,
+                  readOnly: props.isEditing,
                 }}
               />
-              <FieldError errors={[errors.sourceGoodsReceiptId]} />
-              <SourcePages
-                page={props.receiptPage}
-                count={props.receiptPageCount}
-                loading={props.isReceiptsLoading}
-                label="Phiếu nhận"
-                onChange={props.onReceiptPageChange}
-              />
-            </Field>
-            {props.receiptsError || props.stocksError ? (
-              <div role="alert" className="border-destructive border p-3 text-sm">
-                <p>{props.receiptsError ?? props.stocksError}</p>
-                <Button type="button" variant="outline" size="sm" onClick={props.onRetrySources}>
-                  Thử lại
-                </Button>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field data-invalid={Boolean(errors.warehouseId)}>
+                  <FieldLabel htmlFor="supplier-return-warehouse">Kho</FieldLabel>
+                  <NativeSelect
+                    id="supplier-return-warehouse"
+                    className="w-full"
+                    disabled={isPending}
+                    aria-invalid={Boolean(errors.warehouseId)}
+                    {...form.register('warehouseId', { onChange: clearSource })}
+                  >
+                    <NativeSelectOption value="">Chọn kho</NativeSelectOption>
+                    {props.warehouses.map((item) => (
+                      <NativeSelectOption key={item.id} value={item.id}>
+                        {item.label}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <FieldError errors={[errors.warehouseId]} />
+                </Field>
+                <Field data-invalid={Boolean(errors.supplierId)}>
+                  <FieldLabel htmlFor="supplier-return-supplier">Nhà cung cấp</FieldLabel>
+                  <NativeSelect
+                    id="supplier-return-supplier"
+                    className="w-full"
+                    disabled={isPending}
+                    aria-invalid={Boolean(errors.supplierId)}
+                    {...form.register('supplierId', { onChange: clearSource })}
+                  >
+                    <NativeSelectOption value="">Chọn nhà cung cấp</NativeSelectOption>
+                    {props.suppliers.map((item) => (
+                      <NativeSelectOption key={item.id} value={item.id}>
+                        {item.label}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <FieldError errors={[errors.supplierId]} />
+                </Field>
               </div>
-            ) : null}
-            <div className="flex min-w-0 flex-col gap-3 border p-3">
-              <Field>
-                <FieldLabel htmlFor="supplier-return-stock-picker">
-                  {lines.fields.length ? 'Chọn thêm hàng trả' : 'Chọn hàng trả'}
-                </FieldLabel>
+              <Field data-invalid={Boolean(errors.sourceGoodsReceiptId)}>
+                <FieldLabel htmlFor="supplier-return-source">Phiếu nhận hàng nguồn</FieldLabel>
                 <LookupCombobox
-                  id="supplier-return-stock-picker"
-                  key={`${values.warehouseId}:${values.supplierId}:${values.sourceGoodsReceiptId}:${lines.fields.length}`}
-                  value=""
-                  options={pickableStocks.map((stock) => ({
-                    value: stock.id,
-                    label: `${stock.sku} - ${stock.productName}`,
-                    description: describeStock(stock),
-                  }))}
-                  placeholder={
-                    !values.sourceGoodsReceiptId
-                      ? 'Chọn phiếu nhận hàng trước'
-                      : 'Tìm mã hoặc tên hàng hóa…'
+                  id="supplier-return-source"
+                  key={`${values.warehouseId}:${values.supplierId}`}
+                  value={values.sourceGoodsReceiptId}
+                  options={props.receipts.map((item) => ({ value: item.id, label: item.label }))}
+                  selectedOption={
+                    props.selectedReceipt
+                      ? { value: props.selectedReceipt.id, label: props.selectedReceipt.label }
+                      : undefined
                   }
-                  emptyMessage="Không còn tồn có thể trả theo phiếu nguồn"
-                  ariaLabel="Chọn hàng trả"
-                  isLoading={props.isStocksLoading}
-                  isInvalid={false}
-                  disabled={!values.sourceGoodsReceiptId || isPending || Boolean(props.stocksError)}
-                  onChange={addLine}
-                  onSearchChange={props.onStockSearchChange}
+                  placeholder={
+                    !values.warehouseId || !values.supplierId
+                      ? 'Chọn kho và NCC trước'
+                      : 'Tìm mã phiếu nhận hàng…'
+                  }
+                  emptyMessage="Không có phiếu nhận phù hợp"
+                  ariaLabel="Phiếu nhận hàng nguồn"
+                  isLoading={props.isReceiptsLoading}
+                  isInvalid={Boolean(errors.sourceGoodsReceiptId)}
+                  disabled={
+                    !values.warehouseId ||
+                    !values.supplierId ||
+                    isPending ||
+                    Boolean(props.receiptsError)
+                  }
+                  onSearchChange={props.onReceiptSearchChange}
+                  onChange={(value) => {
+                    if (value === values.sourceGoodsReceiptId) return
+                    form.setValue('sourceGoodsReceiptId', value, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                    lines.replace([])
+                    props.onStockSearchChange('')
+                  }}
+                />
+                <FieldError errors={[errors.sourceGoodsReceiptId]} />
+                <SourcePages
+                  page={props.receiptPage}
+                  count={props.receiptPageCount}
+                  loading={props.isReceiptsLoading}
+                  label="Phiếu nhận"
+                  onChange={props.onReceiptPageChange}
                 />
               </Field>
-              <SourcePages
-                page={props.stockPage}
-                count={props.stockPageCount}
-                loading={props.isStocksLoading}
-                label="Hàng tồn"
-                onChange={(page) => {
-                  props.onStockPageChange(page)
-                }}
-              />
-              {props.stocks.some((stock) => stock.unattributedReturnedQuantity > 0) ? (
-                <p className="text-muted-foreground text-xs">
-                  Có phiếu trả cũ chưa gắn nguồn; số có thể trả đã trừ bảo thủ phần này.
-                </p>
-              ) : null}
-              {props.stocks.some((stock) => !stock.lotId) ? (
-                <p className="text-muted-foreground text-xs">
-                  Hàng không theo lô là tồn gộp; phiếu nguồn dùng đối chiếu chứng từ.
-                </p>
-              ) : null}
-              {lines.fields.map((line, index) => (
-                <FieldGroup
-                  key={line.id}
-                  className="grid gap-3 border-t pt-3 sm:grid-cols-[1fr_9rem_auto] sm:items-start"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium wrap-anywhere">{line.label}</p>
-                    <p className="text-muted-foreground text-xs">
-                      Có thể trả: {formatInventoryQuantity(line.maxQuantity)} {line.unit}
-                    </p>
-                  </div>
-                  <Field data-invalid={Boolean(errors.lines?.[index]?.quantity)}>
-                    <FieldLabel htmlFor={`supplier-return-quantity-${index}`}>
-                      Số lượng trả
-                    </FieldLabel>
-                    <Input
-                      id={`supplier-return-quantity-${index}`}
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      max={line.maxQuantity}
-                      step={Math.min(line.quantityPrecision ?? 2, 2) === 0 ? 1 : 'any'}
-                      disabled={isPending}
-                      aria-invalid={Boolean(errors.lines?.[index]?.quantity)}
-                      {...form.register(`lines.${index}.quantity`, { valueAsNumber: true })}
-                    />
-                    <FieldError errors={[errors.lines?.[index]?.quantity]} />
-                  </Field>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    disabled={isPending}
-                    aria-label={`Bỏ dòng ${line.label}`}
-                    onClick={() => lines.remove(index)}
-                  >
-                    <Trash2 />
+              {props.receiptsError || props.stocksError ? (
+                <div role="alert" className="border-destructive border p-3 text-sm">
+                  <p>{props.receiptsError ?? props.stocksError}</p>
+                  <Button type="button" variant="outline" size="sm" onClick={props.onRetrySources}>
+                    Thử lại
                   </Button>
-                </FieldGroup>
-              ))}
-              <FieldError errors={[errors.lines?.root, { message: errors.lines?.message }]} />
-            </div>
-            <Field data-invalid={Boolean(errors.reason)}>
-              <FieldLabel htmlFor="supplier-return-reason">Lý do trả hàng</FieldLabel>
-              <Textarea
-                id="supplier-return-reason"
-                disabled={isPending}
-                aria-invalid={Boolean(errors.reason)}
-                {...form.register('reason')}
-              />
-              <FieldError errors={[errors.reason]} />
-            </Field>
-            <Field data-invalid={Boolean(errors.negotiationNote)}>
-              <FieldLabel htmlFor="supplier-return-note">Ghi chú thương lượng (nếu có)</FieldLabel>
-              <Textarea
-                id="supplier-return-note"
-                disabled={isPending}
-                {...form.register('negotiationNote')}
-              />
-              <FieldError errors={[errors.negotiationNote]} />
-            </Field>
-          </FieldGroup>
+                </div>
+              ) : null}
+              <div className="flex min-w-0 flex-col gap-3 border p-3">
+                <Field>
+                  <FieldLabel htmlFor="supplier-return-stock-picker">
+                    {lines.fields.length ? 'Chọn thêm hàng trả' : 'Chọn hàng trả'}
+                  </FieldLabel>
+                  <LookupCombobox
+                    id="supplier-return-stock-picker"
+                    key={`${values.warehouseId}:${values.supplierId}:${values.sourceGoodsReceiptId}:${lines.fields.length}`}
+                    value=""
+                    options={pickableStocks.map((stock) => ({
+                      value: stock.id,
+                      label: `${stock.sku} - ${stock.productName}`,
+                      description: describeStock(stock),
+                    }))}
+                    placeholder={
+                      !values.sourceGoodsReceiptId
+                        ? 'Chọn phiếu nhận hàng trước'
+                        : 'Tìm mã hoặc tên hàng hóa…'
+                    }
+                    emptyMessage="Không còn tồn có thể trả theo phiếu nguồn"
+                    ariaLabel="Chọn hàng trả"
+                    isLoading={props.isStocksLoading}
+                    isInvalid={false}
+                    disabled={
+                      !values.sourceGoodsReceiptId || isPending || Boolean(props.stocksError)
+                    }
+                    onChange={addLine}
+                    onSearchChange={props.onStockSearchChange}
+                  />
+                </Field>
+                <SourcePages
+                  page={props.stockPage}
+                  count={props.stockPageCount}
+                  loading={props.isStocksLoading}
+                  label="Hàng tồn"
+                  onChange={(page) => {
+                    props.onStockPageChange(page)
+                  }}
+                />
+                {props.stocks.some((stock) => stock.unattributedReturnedQuantity > 0) ? (
+                  <p className="text-muted-foreground text-xs">
+                    Có phiếu trả cũ chưa gắn nguồn; số có thể trả đã trừ bảo thủ phần này.
+                  </p>
+                ) : null}
+                {props.stocks.some((stock) => !stock.lotId) ? (
+                  <p className="text-muted-foreground text-xs">
+                    Hàng không theo lô là tồn gộp; phiếu nguồn dùng đối chiếu chứng từ.
+                  </p>
+                ) : null}
+                {lines.fields.map((line, index) => (
+                  <FieldGroup
+                    key={line.id}
+                    className="grid gap-3 border-t pt-3 sm:grid-cols-[1fr_9rem_auto] sm:items-start"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium wrap-anywhere">{line.label}</p>
+                      <p className="text-muted-foreground text-xs">
+                        Có thể trả: {formatInventoryQuantity(line.maxQuantity)} {line.unit}
+                      </p>
+                    </div>
+                    <Field data-invalid={Boolean(errors.lines?.[index]?.quantity)}>
+                      <FieldLabel htmlFor={`supplier-return-quantity-${index}`}>
+                        Số lượng trả
+                      </FieldLabel>
+                      <Input
+                        id={`supplier-return-quantity-${index}`}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={line.maxQuantity}
+                        step={Math.min(line.quantityPrecision ?? 2, 2) === 0 ? 1 : 'any'}
+                        disabled={isPending}
+                        aria-invalid={Boolean(errors.lines?.[index]?.quantity)}
+                        {...form.register(`lines.${index}.quantity`, { valueAsNumber: true })}
+                      />
+                      <FieldError errors={[errors.lines?.[index]?.quantity]} />
+                    </Field>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={isPending}
+                      aria-label={`Bỏ dòng ${line.label}`}
+                      onClick={() => lines.remove(index)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </FieldGroup>
+                ))}
+                <FieldError errors={[errors.lines?.root, { message: errors.lines?.message }]} />
+              </div>
+              <Field data-invalid={Boolean(errors.reason)}>
+                <FieldLabel htmlFor="supplier-return-reason">Lý do trả hàng</FieldLabel>
+                <Textarea
+                  id="supplier-return-reason"
+                  disabled={isPending}
+                  aria-invalid={Boolean(errors.reason)}
+                  {...form.register('reason')}
+                />
+                <FieldError errors={[errors.reason]} />
+              </Field>
+              <Field data-invalid={Boolean(errors.negotiationNote)}>
+                <FieldLabel htmlFor="supplier-return-note">
+                  Ghi chú thương lượng (nếu có)
+                </FieldLabel>
+                <Textarea
+                  id="supplier-return-note"
+                  disabled={isPending}
+                  {...form.register('negotiationNote')}
+                />
+                <FieldError errors={[errors.negotiationNote]} />
+              </Field>
+            </FieldGroup>
+          </fieldset>
           <DialogFooter className="mt-6">
             <Button
               type="button"

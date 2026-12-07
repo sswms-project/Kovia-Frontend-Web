@@ -5,6 +5,11 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { getApiErrorMessage, isApiErrorResponse, logApiError } from '@/lib/api-error'
 import { useImportNavigation } from '@/components/operations/use-import-navigation'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { useAuthStore } from '@/stores/auth.store'
+import { axiosClient } from '@/lib/axios'
+import { logger } from '@/lib/logger'
+import { stockIssueSourceContentSchema } from '../schemas/stock-issue-source-content.schema'
 import { stockIssueService } from '../services/stock-issue.service'
 import { refreshStockIssueAfterWrite } from './use-stock-issue-requests'
 import {
@@ -41,6 +46,22 @@ export function useStockIssueSources(
   const form = useForm<StockIssueSourcesValues>({
     resolver: zodResolver(stockIssueSourcesSchema(order)),
     defaultValues: { reason: '', allocations: [] },
+  })
+  const draftUser = useAuthStore((state) => state.user)
+  const persists = !!draftUser
+  const journaled = useRef<string | null>(null)
+  const contentDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'stock-issue-sources',
+      order.id,
+    ]),
+    version: order.version ?? '',
+    enabled: persists && open,
+    parse: (value) => stockIssueSourceContentSchema.parse(value),
   })
   const mutation = useMutation({
     mutationFn: ({
@@ -98,12 +119,30 @@ export function useStockIssueSources(
       setDiscardOpen(true)
       return
     }
-    finishClose()
+    closeNow()
   }
-  function finishClose() {
+  function closeNow() {
     setDiscardOpen(false)
     setOpen(false)
     form.reset()
+  }
+  async function finishClose() {
+    try {
+      if (persists) await contentDraft.discard()
+      closeNow()
+    } catch (error) {
+      logger.error(error)
+      toast.error('Chưa bỏ được bản lưu.')
+    }
+  }
+  async function keepAndClose() {
+    try {
+      if (persists) await contentDraft.keep()
+      closeNow()
+    } catch (error) {
+      logger.error(error)
+      toast.error('Chưa lưu được nội dung nhập dở.')
+    }
   }
   async function save(values: StockIssueSourcesValues) {
     if (saving.current) return
@@ -111,6 +150,7 @@ export function useStockIssueSources(
       await persist(intent.current)
       return
     }
+    if (persists && contentDraft.phase !== 'ready') return
     if (!order.version) return
     if (order.version !== editingVersion) {
       toast.warning('Phiếu đã thay đổi. Đóng phương án cũ rồi tải lại nguồn trước khi tiếp tục.')
@@ -131,6 +171,13 @@ export function useStockIssueSources(
       })),
     }
     if (order.status === 'Pending') {
+      try {
+        if (persists) await contentDraft.keep()
+      } catch (error) {
+        logger.error(error)
+        toast.error('Chưa lưu được phương án trên trình duyệt.')
+        return
+      }
       onDraft(body)
       form.reset(values)
       setOpen(false)
@@ -143,10 +190,19 @@ export function useStockIssueSources(
   async function persist(frozen: { draft: StockIssueManualSourceDraft; commandId: string }) {
     saving.current = true
     try {
+      if (persists && journaled.current !== frozen.commandId) {
+        await contentDraft.beforeSubmit('AdjustStockIssueSources', frozen)
+        journaled.current = frozen.commandId
+      }
       await mutation.mutateAsync(frozen)
+      if (persists) await contentDraft.confirmed()
     } catch (error) {
       const unknown =
-        !isApiErrorResponse(error) || error.statusCode >= 500 || error.statusCode === 408
+        uncertain ||
+        !isApiErrorResponse(error) ||
+        error.statusCode >= 500 ||
+        error.statusCode === 408
+      if (!unknown && persists) await contentDraft.rejected()
       setUncertain(unknown)
       logApiError(error)
       toast.warning(getApiErrorMessage(error, 'Chưa xác định được kết quả đổi nguồn.'), {
@@ -169,6 +225,8 @@ export function useStockIssueSources(
     void client.invalidateQueries({ queryKey: ['stock-issue-sources'] })
   }
   return {
+    contentDraft: persists ? contentDraft : undefined,
+    keepAndClose,
     open,
     begin,
     close,

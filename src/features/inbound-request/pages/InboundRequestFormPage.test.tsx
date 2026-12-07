@@ -61,6 +61,16 @@ vi.mock('@/features/auth/hooks/use-auth', () => ({
   useMeQuery: () => ({ data: { permissions: fixture.permissions } }),
 }))
 vi.mock('@/hooks/use-unauthorized-redirect', () => ({ useUnauthorizedRedirect: vi.fn() }))
+vi.mock('@/hooks/use-form-draft', () => ({
+  useFormDraft: () => ({
+    phase: 'ready',
+    beforeSubmit: vi.fn().mockResolvedValue(undefined),
+    confirmed: vi.fn().mockResolvedValue(undefined),
+    rejected: vi.fn().mockResolvedValue(undefined),
+    keep: vi.fn().mockResolvedValue(undefined),
+    discard: vi.fn().mockResolvedValue(undefined),
+  }),
+}))
 vi.mock('@/hooks/use-code-suggestion', () => ({
   useCodeSuggestion: () => ({ markEdited: vi.fn() }),
 }))
