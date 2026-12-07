@@ -17,9 +17,10 @@ export function useReceivingLocationSelection(
   enabled: boolean,
   forDamageIsolation = false,
   // Saved slot of a draft receipt; BE returns it as the suggested (preselected) location.
-  selectedSlotId?: string | null
+  selectedSlotId?: string | null,
+  restoredSlotId?: string
 ) {
-  const key = `${warehouseId}:${sessionKey}:${forDamageIsolation}`
+  const key = `${warehouseId}:${sessionKey}:${forDamageIsolation}:${restoredSlotId ?? ''}`
   const [stored, setStored] = useState<Selection>({ key, search: '', page: 1, selected: null })
   const state = stored.key === key ? stored : { key, search: '', page: 1, selected: null }
   const searchState = useMemo(() => ({ key, search: state.search }), [key, state.search])
@@ -34,7 +35,7 @@ export function useReceivingLocationSelection(
       search,
       state.page,
       forDamageIsolation,
-      selectedSlotId ?? null,
+      restoredSlotId || selectedSlotId || null,
     ],
     queryFn: ({ signal }) =>
       inboundService
@@ -44,7 +45,7 @@ export function useReceivingLocationSelection(
           state.page,
           signal,
           forDamageIsolation,
-          selectedSlotId ?? undefined
+          restoredSlotId || selectedSlotId || undefined
         )
         .then((response) => response.data),
     enabled: enabled && !!warehouseId && !isSearching,
@@ -53,7 +54,9 @@ export function useReceivingLocationSelection(
   const selected =
     state.selected ??
     (!state.touched && !search && state.page === 1 && !isSearching
-      ? (query.data?.items.find((item) => item.isSuggested) ?? null)
+      ? restoredSlotId
+        ? (query.data?.items.find((item) => item.id === restoredSlotId) ?? null)
+        : (query.data?.items.find((item) => item.isSuggested) ?? null)
       : null)
   return {
     ...state,

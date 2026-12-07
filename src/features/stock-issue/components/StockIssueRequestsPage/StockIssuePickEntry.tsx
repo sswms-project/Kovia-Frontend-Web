@@ -11,6 +11,8 @@ import type { StockPickingLine } from '../../utils/stock-issue-picking'
 import { formatStockIssueUnitQuantity } from '../../utils/stock-issue-format'
 
 interface StockIssuePickEntryProps {
+  readonly initialQuantityText?: string
+  readonly onQuantityChange?: (value: string) => void
   readonly line: StockPickingLine
   readonly source?: StockIssuePickLocation
   readonly maximum: number
@@ -20,6 +22,8 @@ interface StockIssuePickEntryProps {
   readonly onConfirm: (quantity: number, slotCode: string, productCode: string) => void
 }
 export function StockIssuePickEntry({
+  initialQuantityText = '',
+  onQuantityChange,
   line,
   source,
   maximum,
@@ -28,7 +32,10 @@ export function StockIssuePickEntry({
   onCameraChange,
   onConfirm,
 }: StockIssuePickEntryProps) {
-  const scan = useStockIssuePickScan(line, source, maximum, disabled)
+  const scan = useStockIssuePickScan(line, source, maximum, disabled, initialQuantityText)
+  useEffect(() => {
+    onQuantityChange?.(scan.quantityText)
+  }, [scan.quantityText, onQuantityChange])
   const quantityRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (scan.ready && !scan.eachUnit) {
@@ -46,6 +53,12 @@ export function StockIssuePickEntry({
       className="bg-card flex min-w-0 flex-col gap-4 border p-3"
     >
       <header>
+        {initialQuantityText && !scan.ready && (
+          <p className="text-muted-foreground text-xs">
+            Số đang nhập trước đó: {initialQuantityText}. Quét lại vị trí và hàng hóa trước khi xác
+            nhận.
+          </p>
+        )}
         <h2 className="text-sm font-semibold">Lấy hàng</h2>
         <p className="text-sm">
           <span className="font-mono" translate="no">

@@ -11,12 +11,13 @@ export function useStockIssuePickScan(
   line: StockPickingLine,
   source: StockIssuePickLocation | undefined,
   maximum: number,
-  disabled: boolean
+  disabled: boolean,
+  initialQuantityText = ''
 ) {
   const [preferences] = useScanPreferences()
   const [slotCode, setSlotCode] = useState('')
   const [productCode, setProductCode] = useState('')
-  const [quantityText, setQuantityText] = useState('')
+  const [quantityText, setQuantityText] = useState(initialQuantityText)
   const [error, setError] = useState<string | null>(null)
   const count = useRef(0)
   const quantity = parseTransferQuantityInput(quantityText)

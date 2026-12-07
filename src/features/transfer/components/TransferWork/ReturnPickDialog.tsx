@@ -1,3 +1,5 @@
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
+import type { useFormDraft } from '@/hooks/use-form-draft'
 import { useState } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
@@ -21,6 +23,7 @@ import { PickLineLabel, type LineScopedDialogProps } from './PickDialogParts'
 import { ScanInput } from './ScanInput'
 
 interface ReturnPickDialogProps extends LineScopedDialogProps {
+  readonly recovery?: ReturnType<typeof useFormDraft>
   readonly form: UseFormReturn<TransferPickReturnFormValues>
   readonly picks: readonly TransferPickDetail[]
   readonly onScanSlot: (code: string) => void
@@ -30,6 +33,7 @@ interface ReturnPickDialogProps extends LineScopedDialogProps {
 
 export function ReturnPickDialog({
   line,
+  recovery,
   form,
   picks,
   isPending,
@@ -78,62 +82,68 @@ export function ReturnPickDialog({
                   : ''}
               </DialogDescription>
             </DialogHeader>
-            <Field data-invalid={Boolean(errors.pickDetailId)}>
-              <FieldLabel htmlFor="return-pick">Lần lấy cần trả</FieldLabel>
-              <NativeSelect
-                id="return-pick"
-                className="h-11 w-full"
-                {...form.register('pickDetailId')}
-              >
-                {picks.map((pick) => (
-                  <NativeSelectOption key={pick.id} value={pick.id}>
-                    {formatTransferLocation(pick)}
-                    {pick.lotNumber ? ` · lô ${pick.lotNumber}` : ''} · đang giữ{' '}
-                    {formatQuantity(
-                      pick.pickedQuantity - pick.returnedQuantity - pick.dispatchedQuantity
-                    )}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-              <FieldError>{errors.pickDetailId?.message}</FieldError>
-            </Field>
-            <Field data-invalid={Boolean(errors.quantity)}>
-              <FieldLabel htmlFor="return-quantity">Số lượng trả</FieldLabel>
-              <Input
-                id="return-quantity"
-                type="number"
-                min="0"
-                step="any"
-                inputMode="decimal"
-                className="h-11"
-                aria-invalid={Boolean(errors.quantity)}
-                {...form.register('quantity', { valueAsNumber: true })}
-              />
-              <FieldError>{errors.quantity?.message}</FieldError>
-            </Field>
-            <ScanInput
-              id="return-scan-slot"
-              label="Quét mã vị trí để trả"
-              description={expected ? `Quét mã của ${expected}` : undefined}
-              confirmedValue={form.watch('scannedSlotCode') || undefined}
-              error={localError ?? scannedSlotError ?? errors.scannedSlotCode?.message ?? null}
-              disabled={isPending}
-              onScan={handleScan}
-            />
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11"
+            {recovery ? <FormDraftNotice draft={recovery} /> : null}
+            <fieldset
+              className="grid min-w-0 gap-4"
+              disabled={isPending || (!!recovery && recovery.phase !== 'ready')}
+            >
+              <Field data-invalid={Boolean(errors.pickDetailId)}>
+                <FieldLabel htmlFor="return-pick">Lần lấy cần trả</FieldLabel>
+                <NativeSelect
+                  id="return-pick"
+                  className="h-11 w-full"
+                  {...form.register('pickDetailId')}
+                >
+                  {picks.map((pick) => (
+                    <NativeSelectOption key={pick.id} value={pick.id}>
+                      {formatTransferLocation(pick)}
+                      {pick.lotNumber ? ` · lô ${pick.lotNumber}` : ''} · đang giữ{' '}
+                      {formatQuantity(
+                        pick.pickedQuantity - pick.returnedQuantity - pick.dispatchedQuantity
+                      )}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                <FieldError>{errors.pickDetailId?.message}</FieldError>
+              </Field>
+              <Field data-invalid={Boolean(errors.quantity)}>
+                <FieldLabel htmlFor="return-quantity">Số lượng trả</FieldLabel>
+                <Input
+                  id="return-quantity"
+                  type="number"
+                  min="0"
+                  step="any"
+                  inputMode="decimal"
+                  className="h-11"
+                  aria-invalid={Boolean(errors.quantity)}
+                  {...form.register('quantity', { valueAsNumber: true })}
+                />
+                <FieldError>{errors.quantity?.message}</FieldError>
+              </Field>
+              <ScanInput
+                id="return-scan-slot"
+                label="Quét mã vị trí để trả"
+                description={expected ? `Quét mã của ${expected}` : undefined}
+                confirmedValue={form.watch('scannedSlotCode') || undefined}
+                error={localError ?? scannedSlotError ?? errors.scannedSlotCode?.message ?? null}
                 disabled={isPending}
-                onClick={() => onOpenChange(false)}
-              >
-                Đóng
-              </Button>
-              <Button type="submit" className="h-11" disabled={isPending}>
-                {isPending ? 'Đang trả…' : 'Xác nhận trả hàng'}
-              </Button>
-            </DialogFooter>
+                onScan={handleScan}
+              />
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11"
+                  disabled={isPending}
+                  onClick={() => onOpenChange(false)}
+                >
+                  Đóng
+                </Button>
+                <Button type="submit" className="h-11" disabled={isPending}>
+                  {isPending ? 'Đang trả…' : 'Xác nhận trả hàng'}
+                </Button>
+              </DialogFooter>
+            </fieldset>
           </form>
         ) : null}
       </DialogContent>

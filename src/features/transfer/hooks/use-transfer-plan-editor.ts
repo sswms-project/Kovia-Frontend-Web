@@ -1,6 +1,12 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { useAuthStore } from '@/stores/auth.store'
+import { axiosClient } from '@/lib/axios'
+import { logger } from '@/lib/logger'
+import { transferPlanContentSchema } from '../schemas/transfer-plan-content.schema'
 import { toast } from 'sonner'
 import type { TransferDetail, TransferPutAwayPlanSuggestions } from '../types/transfer.types'
 import { createTransferPutawayPlanSchema } from '../schemas/transfer-putaway-plan.schema'
@@ -20,7 +26,26 @@ export function useTransferPlanEditor(
 ) {
   const [isOpen, setIsOpen] = useState(false)
   const [isDirty, setIsDirty] = useState(false)
-  const [draft, setDraft] = useState<TransferPlanDraftItem[]>([])
+  const contentForm = useForm<{ draft: TransferPlanDraftItem[] }>({ defaultValues: { draft: [] } })
+  const draft = useWatch({ control: contentForm.control, name: 'draft' }) as TransferPlanDraftItem[]
+  const setDraft = (value: TransferPlanDraftItem[]) =>
+    contentForm.setValue('draft', value, { shouldDirty: true })
+  const [editingVersion, setEditingVersion] = useState('')
+  const user = useAuthStore((state) => state.user)
+  const persists = !!user && canManage
+  const contentDraft = useFormDraft({
+    form: contentForm,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      user?.tenantId,
+      user?.id,
+      'transfer-putaway-plan',
+      transfer?.id,
+    ]),
+    version: editingVersion,
+    enabled: persists && isOpen && !!transfer,
+    parse: (value) => transferPlanContentSchema.parse(value),
+  })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [reloadRequired, setReloadRequired] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -30,15 +55,16 @@ export function useTransferPlanEditor(
   const mutation = useSetTransferPutAwayPlanMutation()
 
   function change(next: TransferPlanDraftItem[]) {
-    if (locked.current || !canManage) return
+    if (locked.current || !canManage || (persists && contentDraft.phase !== 'ready')) return
     hasUserEdits.current = true
     setDraft(next)
     setIsDirty(true)
     setErrors({})
   }
   return {
+    recovery: persists && isOpen ? contentDraft : undefined,
     isOpen,
-    isDirty,
+    isDirty: isDirty || contentForm.formState.isDirty,
     draft,
     errors,
     reloadRequired,
@@ -48,7 +74,8 @@ export function useTransferPlanEditor(
       if (!transfer || locked.current) return
       hasUserEdits.current = false
       version.current = transfer.version
-      setDraft(buildTransferPlanDraft(transfer.items))
+      setEditingVersion(transfer.version ?? '')
+      contentForm.reset({ draft: buildTransferPlanDraft(transfer.items) })
       setErrors({})
       setIsDirty(
         canManage &&
@@ -64,8 +91,16 @@ export function useTransferPlanEditor(
       setReloadRequired(false)
       setIsOpen(true)
     },
-    close: () => {
-      if (!locked.current) setIsOpen(false)
+    close: async () => {
+      if (locked.current) return
+      try {
+        if (persists && contentDraft.phase === 'ready' && contentForm.formState.isDirty)
+          await contentDraft.keep()
+        setIsOpen(false)
+      } catch (error) {
+        logger.error(error)
+        toast.error('Chưa lưu được nội dung kế hoạch.')
+      }
     },
     change,
     seedSuggestions: (suggestions: TransferPutAwayPlanSuggestions) => {
@@ -75,7 +110,9 @@ export function useTransferPlanEditor(
         !canManage ||
         locked.current ||
         !isOpen ||
+        (persists && contentDraft.phase !== 'ready') ||
         hasUserEdits.current ||
+        contentForm.formState.isDirty ||
         reloadRequired
       )
         return
@@ -104,6 +141,7 @@ export function useTransferPlanEditor(
       // A reload preserves the draft for review; late rules must not replace it.
       hasUserEdits.current = source !== 'saved'
       version.current = fresh.version
+      setEditingVersion(fresh.version ?? '')
       setDraft(
         source === 'saved'
           ? buildTransferPlanDraft(fresh.items)
@@ -134,13 +172,20 @@ export function useTransferPlanEditor(
       }
       locked.current = true
       try {
+        if (persists)
+          await contentDraft.beforeSubmit('SetTransferPutAwayPlan', {
+            transferId: transfer.id,
+            request: parsed.data,
+          })
         await mutation.mutateAsync({ transferId: transfer.id, request: parsed.data })
+        if (persists) await contentDraft.confirmed()
         setIsDirty(false)
         setIsOpen(false)
         toast.success('Đã lưu kế hoạch cất hàng.')
         return true
       } catch (error) {
         const result = describeTransferError(error, 'Không thể lưu kế hoạch cất hàng.')
+        if (persists && result.kind !== 'unknown-result') await contentDraft.rejected()
         setErrorMessage(
           result.kind === 'unknown-result'
             ? 'Chưa xác định được kết quả lưu. Tải lại để đối chiếu trước khi thao tác tiếp; nội dung đang sửa được giữ lại.'

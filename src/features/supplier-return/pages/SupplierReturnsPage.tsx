@@ -8,7 +8,12 @@ import { useReturnWork } from '@/features/warehouse-task/hooks/use-return-work'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { Route } from 'next'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, useRef } from 'react'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { useAuthStore } from '@/stores/auth.store'
+import { axiosClient } from '@/lib/axios'
+import { logger } from '@/lib/logger'
+import { supplierDeliveryContentSchema } from '../schemas/supplier-delivery-content.schema'
 import { useGoodsPreviewSelection } from '@/hooks/use-goods-preview-selection'
 import { ReturnGoodsPreview } from '@/components/operations/ReturnGoodsPreview'
 import {
@@ -176,6 +181,25 @@ export default function SupplierReturnsPage({
     resolver: zodResolver(confirmSupplierReturnDeliverySchema),
     defaultValues: { items: [] },
   })
+  const draftUser = useAuthStore((state) => state.user)
+  const journaledDelivery = useRef<unknown>(null)
+  const recoveryEnabled =
+    !!draftUser &&
+    !!deliveringItem &&
+    !!meQuery.data?.permissions.includes(P.SUPPLIER_RETURNS_DISPATCH)
+  const deliveryDraft = useFormDraft({
+    form: deliveryForm,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'supplier-return-delivery',
+      deliveringItem?.id,
+    ]),
+    version: deliveringItem?.version ?? '',
+    enabled: recoveryEnabled,
+    parse: (value) => supplierDeliveryContentSchema.parse(value),
+  })
   const approveMutation = useApproveSupplierReturnMutation()
   const rejectMutation = useRejectSupplierReturnMutation()
   const cancelMutation = useCancelSupplierReturnMutation()
@@ -252,14 +276,25 @@ export default function SupplierReturnsPage({
     setDeliveringItem(item)
   }
 
-  function closeDelivery() {
+  async function closeDelivery() {
     if (deliverMutation.isPending || deliveryCommand.isLocked) return
+    if (recoveryEnabled && deliveryDraft.phase === 'ready' && deliveryForm.formState.isDirty) {
+      try {
+        await deliveryDraft.keep()
+      } catch (error) {
+        logger.error(error)
+        toast.error('Chưa lưu được nội dung giao hàng.')
+        return
+      }
+    }
     setDeliveringItem(null)
     deliveryForm.reset({ items: [] })
   }
 
   async function confirmDelivery(values: ConfirmSupplierReturnDeliveryFormValues) {
     if (!deliveringItem) return
+    let dispatched = false
+    const wasUncertain = deliveryCommand.isUncertain
     try {
       await deliveryCommand.run(
         () => ({
@@ -275,14 +310,33 @@ export default function SupplierReturnsPage({
             })),
           },
         }),
-        (request) => deliverMutation.mutateAsync(request)
+        async (request) => {
+          if (recoveryEnabled && journaledDelivery.current !== request) {
+            await deliveryDraft.beforeSubmit('DeliverSupplierReturn', request)
+            journaledDelivery.current = request
+          }
+          dispatched = true
+          return deliverMutation.mutateAsync(request)
+        }
       )
+      if (recoveryEnabled) await deliveryDraft.confirmed()
       void returnWork.refresh()
       toast.success('Đã xác nhận giao hàng trả NCC.')
       router.replace(APP_ROUTES.supplierReturnDetail(deliveringItem.id) as Route)
       setDeliveringItem(null)
       deliveryForm.reset({ items: [] })
     } catch (error) {
+      if (
+        recoveryEnabled &&
+        dispatched &&
+        !wasUncertain &&
+        typeof error === 'object' &&
+        error &&
+        'statusCode' in error &&
+        [400, 401, 403, 404, 409, 422, 429].includes(Number(error.statusCode))
+      )
+        await deliveryDraft.rejected()
+      logger.error(error)
       toast.error(getApiErrorMessage(error, 'Không thể xác nhận giao hàng trả NCC.'))
     }
   }
@@ -439,6 +493,7 @@ export default function SupplierReturnsPage({
         onSubmit={(values) => void submitDecision(values)}
       />
       <ConfirmSupplierReturnDeliveryDialog
+        recovery={recoveryEnabled ? deliveryDraft : undefined}
         item={deliveringItem}
         form={deliveryForm}
         isPending={deliverMutation.isPending}

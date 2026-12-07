@@ -1,6 +1,7 @@
 'use client'
 
 import { useId, useRef, useState } from 'react'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import { Check, ChevronDown, Plus, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -72,7 +73,12 @@ export function TransferPutawayPlanWorkspace({
   const [hideSuggestions, setHideSuggestions] = useState(false)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const disabled =
-    !canManage || !editor.isOpen || editor.isPending || editor.reloadRequired || isSuggesting
+    !canManage ||
+    !editor.isOpen ||
+    editor.isPending ||
+    editor.reloadRequired ||
+    isSuggesting ||
+    (!!editor.recovery && editor.recovery.phase !== 'ready')
   const groups = editor.draft.flatMap((entry, itemIndex) => {
     const item = transfer.items.find((item) => item.id === entry.itemId)
     if (!item) return []
@@ -182,6 +188,7 @@ export function TransferPutawayPlanWorkspace({
       className="relative flex min-h-full w-full min-w-0 shrink-0 flex-col gap-5"
       aria-busy={editor.isPending || isSuggesting}
     >
+      {editor.recovery && <FormDraftNotice draft={editor.recovery} />}
       <PutawayHintBanner>
         Vị trí và số lượng được điền sẵn theo kế hoạch hoặc quy tắc kho. Bạn có thể chỉnh lại rồi
         bấm <strong>“Lưu vị trí cất hàng”</strong>.

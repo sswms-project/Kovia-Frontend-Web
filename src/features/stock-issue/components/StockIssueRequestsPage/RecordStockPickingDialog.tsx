@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useCallback, type ComponentProps } from 'react'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import { WarehouseLocationMapButton } from '@/features/warehouse/components/WarehouseLocationMap'
 import { useWatch, type UseFormReturn } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
@@ -27,6 +28,7 @@ import { formatStockIssueUnitQuantity } from '../../utils/stock-issue-format'
 import { StockIssuePickEntry } from './StockIssuePickEntry'
 
 interface RecordStockPickingDialogProps {
+  readonly recovery?: ComponentProps<typeof FormDraftNotice>['draft']
   readonly canViewMap?: boolean
   readonly mapAccessScope?: string
   readonly order: StockIssueRequestSummary | null
@@ -39,6 +41,7 @@ interface RecordStockPickingDialogProps {
   readonly onSubmit: (values: RecordStockPickingFormValues) => Promise<void>
 }
 export function RecordStockPickingDialog({
+  recovery,
   canViewMap = false,
   mapAccessScope = '',
   order,
@@ -78,6 +81,15 @@ export function RecordStockPickingDialog({
         .find((item) => item.id === line.stockIssueRequestItemId)
         ?.pickLocations.find((location) => location.inventoryStockId === line.inventoryStockId)
     : undefined
+  const recoveryPhase = recovery?.phase
+  const captureQuantity = useCallback(
+    (value: string) => {
+      if (recoveryPhase && recoveryPhase !== 'ready') return
+      if (form.getValues(`lines.${selected}.localQuantityText`) !== value)
+        form.setValue(`lines.${selected}.localQuantityText`, value, { shouldDirty: true })
+    },
+    [form, selected, recoveryPhase]
+  )
   function close(open: boolean) {
     if (isPending || isUncertain) return
     onOpenChange(open)
@@ -88,7 +100,14 @@ export function RecordStockPickingDialog({
     setRevision((value) => value + 1)
   }
   function confirmLine(quantity: number, slotCode: string, productCode: string) {
-    if (isPending || isUncertain || needsRefresh || !line) return
+    if (
+      isPending ||
+      isUncertain ||
+      needsRefresh ||
+      !line ||
+      (recovery && recovery.phase !== 'ready')
+    )
+      return
     lines.forEach((_, index) => form.setValue(`lines.${index}.pickedQuantity`, 0))
     form.setValue(`lines.${selected}.pickedQuantity`, quantity, { shouldDirty: true })
     form.setValue(`lines.${selected}.scannedSlotCode`, slotCode, { shouldDirty: true })
@@ -131,12 +150,15 @@ export function RecordStockPickingDialog({
                 ready={!isPending && !isUncertain && !needsRefresh && !!order.version}
               />
             ) : null}
-            {line ? (
+            {recovery && <FormDraftNotice draft={recovery} />}
+            {line && (!recovery || recovery.phase === 'ready') ? (
               <StockIssuePickEntry
                 key={`${order?.version}-${selected}-${revision}`}
                 line={line}
                 source={source}
                 maximum={maximum}
+                initialQuantityText={line.localQuantityText ?? ''}
+                onQuantityChange={captureQuantity}
                 cameraOn={cameraOn}
                 onCameraChange={setCameraOn}
                 disabled={

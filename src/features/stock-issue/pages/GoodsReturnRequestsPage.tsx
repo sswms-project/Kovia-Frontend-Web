@@ -27,6 +27,10 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { formatApiError, getApiErrorMessage } from '@/lib/api-error'
 import { logger } from '@/lib/logger'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { useAuthStore } from '@/stores/auth.store'
+import { axiosClient } from '@/lib/axios'
+import { restockContentSchema } from '../schemas/restock-content.schema'
 import { useMeQuery } from '@/features/auth/hooks/use-auth'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useWarehousesQuery } from '@/features/warehouse/hooks/use-warehouse'
@@ -170,6 +174,25 @@ export default function GoodsReturnRequestsPage({
     resolver: zodResolver(restockReturnSchema),
     defaultValues: { items: [] },
   })
+  const draftUser = useAuthStore((state) => state.user)
+  const journaledRestock = useRef<unknown>(null)
+  const recoveryEnabled =
+    !!draftUser &&
+    !!restockingItem &&
+    !!meQuery.data?.permissions.includes(P.GOODS_RETURN_REQUESTS_RESTOCK)
+  const restockDraft = useFormDraft({
+    form: restockForm,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'customer-return-receive',
+      restockingItem?.id,
+    ]),
+    version: restockingItem?.version ?? '',
+    enabled: recoveryEnabled,
+    parse: (value) => restockContentSchema.parse(value),
+  })
 
   const inspection = useReturnInspection(
     restockForm,
@@ -186,6 +209,7 @@ export default function GoodsReturnRequestsPage({
 
   useEffect(() => {
     if (
+      (recoveryEnabled && restockDraft.phase !== 'ready') ||
       !restockOptionsQuery.data ||
       restockOptionsQuery.isFetching ||
       restockOptionsQuery.isError ||
@@ -218,6 +242,8 @@ export default function GoodsReturnRequestsPage({
     restockVersionMismatch,
     restockingItem?.id,
     restockDetailQuery.data?.version,
+    recoveryEnabled,
+    restockDraft.phase,
   ])
 
   async function approve(item: GoodsReturnRequestSummary, selfApprovalAcknowledged = false) {
@@ -267,6 +293,8 @@ export default function GoodsReturnRequestsPage({
     )
       return
     restockSubmitting.current = true
+    let dispatched = false
+    const wasUncertain = restockCommand.isUncertain
     try {
       await restockCommand.run(
         () => ({
@@ -284,14 +312,32 @@ export default function GoodsReturnRequestsPage({
             ...returnWork.proof(values, inspection.version),
           },
         }),
-        (request) => restockMutation.mutateAsync(request)
+        async (request) => {
+          if (recoveryEnabled && journaledRestock.current !== request) {
+            await restockDraft.beforeSubmit('RestockCustomerReturn', request)
+            journaledRestock.current = request
+          }
+          dispatched = true
+          return restockMutation.mutateAsync(request)
+        }
       )
+      if (recoveryEnabled) await restockDraft.confirmed()
       void returnWork.refresh()
       toast.success('Đã nhập lại kho theo kết quả kiểm tra thực tế.')
       router.replace(APP_ROUTES.goodsReturnRequestDetail(restockingItem.id) as Route)
       setRestockingItem(null)
       restockForm.reset({ items: [] })
     } catch (error) {
+      if (
+        recoveryEnabled &&
+        dispatched &&
+        !wasUncertain &&
+        typeof error === 'object' &&
+        error &&
+        'statusCode' in error &&
+        [400, 401, 403, 404, 409, 422, 429].includes(Number(error.statusCode))
+      )
+        await restockDraft.rejected()
       logger.error(formatApiError(error))
       toast.error(getApiErrorMessage(error, 'Không thể nhập lại kho.'))
     } finally {
@@ -457,6 +503,7 @@ export default function GoodsReturnRequestsPage({
         onSubmit={(values) => void reject(values)}
       />
       <RestockReturnDialog
+        recovery={recoveryEnabled ? restockDraft : undefined}
         key={restockingItem?.id ?? 'closed'}
         item={restockingItem ? (inspection.document ?? restockingItem) : null}
         form={restockForm}
@@ -485,8 +532,19 @@ export default function GoodsReturnRequestsPage({
         onResolve={() => void restock(restockForm.getValues())}
         onOpenChange={(open) => {
           if (!open && !restockCommand.isLocked && !restockMutation.isPending) {
-            setRestockingItem(null)
-            restockForm.reset({ items: [] })
+            const close = () => {
+              setRestockingItem(null)
+              restockForm.reset({ items: [] })
+            }
+            if (recoveryEnabled && restockDraft.phase === 'ready' && restockForm.formState.isDirty)
+              void restockDraft
+                .keep()
+                .then(close)
+                .catch((error) => {
+                  logger.error(error)
+                  toast.error('Chưa lưu được nội dung kiểm hàng.')
+                })
+            else close()
           }
         }}
         onSubmit={restock}

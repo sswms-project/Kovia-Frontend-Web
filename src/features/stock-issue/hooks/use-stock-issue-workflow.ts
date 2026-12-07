@@ -1,6 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { useAuthStore } from '@/stores/auth.store'
+import { axiosClient } from '@/lib/axios'
+import { stockPickingContentSchema } from '../schemas/stock-picking-content.schema'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
@@ -143,9 +147,33 @@ export function useStockIssueWorkflow(
     resolver: zodResolver(recordStockPickingSchema),
     defaultValues: { lines: [] },
   })
+  const draftUser = useAuthStore((state) => state.user)
+  const persists = !!draftUser && !!pickingOrder && capabilities.canPick
+  const journaledPick = useRef<string | null>(null)
+  const pickingDraft = useFormDraft({
+    form: pickingForm,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'stock-picking',
+      pickingOrder?.id,
+    ]),
+    version: pickingOrder?.version ?? '',
+    enabled: persists,
+    parse: (value) => stockPickingContentSchema.parse(value),
+  })
 
-  function closePicking() {
+  async function closePicking() {
     if (savingPick.current || pickUncertain) return
+    if (persists && pickingDraft.phase === 'ready' && pickingForm.formState.isDirty) {
+      try {
+        await pickingDraft.keep()
+      } catch (error) {
+        notifyError(error, 'Chưa lưu được nội dung lượt lấy.')
+        return
+      }
+    }
     setPickingOrder(null)
     setPickNeedsRefresh(false)
     pickingForm.reset({ lines: [] })
@@ -312,6 +340,8 @@ export function useStockIssueWorkflow(
     )
       return
     savingPick.current = true
+    const wasUncertain = pickUncertain
+    let dispatched = false
     try {
       const request: RecordStockPickingRequest = {
         expectedVersion: pickingOrder.version,
@@ -338,18 +368,38 @@ export function useStockIssueWorkflow(
       }
       const intent = pickIntent.current
       if (!intent) return
+      if (persists && journaledPick.current !== intent.request.commandId) {
+        await pickingDraft.beforeSubmit('RecordStockPicking', intent)
+        journaledPick.current = intent.request.commandId ?? null
+      }
+      dispatched = true
       await recordPickingMutation.mutateAsync({
         stockIssueRequestId: intent.id,
         request: intent.request,
       })
+      if (persists) await pickingDraft.confirmed()
       toast.success('Đã ghi nhận lấy hàng và chuyển hàng ra khu chờ xuất.')
       setPickUncertain(false)
       await refreshPicking()
+      if (persists) pickingDraft.retry()
     } catch (error) {
       if (isApiErrorResponse(error) && error.statusCode === 409) setPickNeedsRefresh(true)
       setPickUncertain(
-        !isApiErrorResponse(error) || error.statusCode >= 500 || error.statusCode === 408
+        wasUncertain ||
+          !isApiErrorResponse(error) ||
+          error.statusCode >= 500 ||
+          error.statusCode === 408
       )
+      if (
+        persists &&
+        dispatched &&
+        !wasUncertain &&
+        isApiErrorResponse(error) &&
+        [400, 401, 403, 404, 409, 422, 429].includes(error.statusCode)
+      ) {
+        await pickingDraft.rejected()
+        journaledPick.current = null
+      }
       notifyError(error, 'Không thể ghi nhận lấy hàng. Vui lòng thử lại.')
     } finally {
       savingPick.current = false
@@ -577,6 +627,7 @@ export function useStockIssueWorkflow(
     isAssigningPicker: assignPickerMutation.isPending,
     isRemovingPick: removePickDetailMutation.isPending,
     picking: {
+      recovery: persists ? pickingDraft : undefined,
       canViewMap: meQuery.isSuccess && !!permissions?.includes(P.WAREHOUSES_VIEW),
       mapAccessScope: JSON.stringify([
         meQuery.data?.tenantId,

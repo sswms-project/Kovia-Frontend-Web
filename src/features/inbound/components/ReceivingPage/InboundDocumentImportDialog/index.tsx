@@ -8,12 +8,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import { ImportState } from './ImportState'
 import { ReviewStep } from './ReviewStep'
 import type { InboundDocumentImportDialogProps } from './types'
 import { UploadStep } from './UploadStep'
 
 export function InboundDocumentImportDialog({
+  recovery,
   task,
   file,
   importData,
@@ -55,6 +57,7 @@ export function InboundDocumentImportDialog({
               : 'Phân tích chứng từ nhà cung cấp.'}
           </DialogDescription>
         </DialogHeader>
+        {recovery && canReview && <FormDraftNotice draft={recovery} />}
         <div className="min-h-0 overflow-y-auto pr-1">
           {!hasStarted ? (
             <UploadStep
@@ -65,16 +68,18 @@ export function InboundDocumentImportDialog({
               onAnalyze={onAnalyze}
             />
           ) : canReview && task && importData ? (
-            <ReviewStep
-              task={task}
-              importData={importData}
-              form={form}
-              isSavingReview={isSavingReview}
-              isCreatingDraft={isCreatingDraft}
-              onSaveReview={onSaveReview}
-              onCreateDraft={onCreateDraft}
-              onCancel={onCancelImport}
-            />
+            <fieldset disabled={!!recovery && recovery.phase !== 'ready'} className="min-w-0">
+              <ReviewStep
+                task={task}
+                importData={importData}
+                form={form}
+                isSavingReview={isSavingReview}
+                isCreatingDraft={isCreatingDraft}
+                onSaveReview={onSaveReview}
+                onCreateDraft={onCreateDraft}
+                onCancel={onCancelImport}
+              />
+            </fieldset>
           ) : (
             <ImportState
               importData={importData}

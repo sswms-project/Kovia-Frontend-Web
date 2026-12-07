@@ -1,7 +1,6 @@
 'use client'
 
 import { PackageCheck } from 'lucide-react'
-import { useState } from 'react'
 import { StagingPointChoice } from '@/features/warehouse/components/StagingPointChoice'
 import {
   OperationalEmptyState,
@@ -29,6 +28,7 @@ import {
 } from '../components/TransferShared'
 import { useTransferPickSheetQuery } from '../hooks/use-transfer-fulfillment'
 import { useTransferPickActions } from '../hooks/use-transfer-pick-actions'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import { useTransferRealtime } from '../hooks/use-transfer-realtime'
 import { useTransferViewer } from '../hooks/use-transfer-viewer'
 import { useTransferQuery } from '../hooks/use-transfers'
@@ -51,19 +51,9 @@ export default function TransferPickTaskPage({
   const shipment = transfer?.shipments?.find((row) => row.id === shipmentId)
   // Nhân viên có thể đang nhập số lượng dở: chỉ báo thay đổi, không tải đè lên màn hình.
   const realtime = useTransferRealtime({ transferId, autoRefresh: false })
-  const [stagingChoice, setStagingChoice] = useState<{ shipmentId: string; slotId: string } | null>(
-    null
-  )
-  const stagingSlotId =
-    sheet?.outboundStagingSlotId ??
-    (stagingChoice?.shipmentId === shipmentId
-      ? stagingChoice.slotId
-      : sheet?.stagingPoints?.suggestedSlotId) ??
-    ''
+  const suggestedStagingSlotId =
+    sheet?.outboundStagingSlotId ?? sheet?.stagingPoints?.suggestedSlotId ?? ''
   const staged = (sheet?.outboundStagingFlowVersion ?? 0) > 0
-  const validStaging =
-    !staged || Boolean(sheet?.stagingPoints?.items.some((point) => point.slotId === stagingSlotId))
-  const actions = useTransferPickActions(transferId, shipmentId, sheet, stagingSlotId)
 
   const isPicking = sheet?.shipmentStatus === 'Picking'
   const hasPickPermission = viewer.permissions.includes(P.TRANSFERS_PICK)
@@ -74,6 +64,17 @@ export default function TransferPickTaskPage({
     isPicking &&
     getShipmentCapabilities(viewer, shipment, transfer).canOpenPick
   )
+  const actions = useTransferPickActions(
+    transferId,
+    shipmentId,
+    sheet,
+    suggestedStagingSlotId,
+    canAct
+  )
+  const stagingSlotId = actions.staging.slotId
+  const validStaging =
+    !staged || Boolean(sheet?.stagingPoints?.items.some((point) => point.slotId === stagingSlotId))
+  const draftBlocked = !!actions.contentDraft && actions.contentDraft.phase !== 'ready'
   const lines = sheet?.lines ?? []
   const blockers = {
     pendingManager: lines.filter((line) => line.status === 'PendingManager').length,
@@ -98,6 +99,7 @@ export default function TransferPickTaskPage({
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-3">
+      {actions.contentDraft && <FormDraftNotice draft={actions.contentDraft} />}
       {sheet ? (
         <TransferWorkHeader
           heading="Lấy hàng điều chuyển"
@@ -137,7 +139,7 @@ export default function TransferPickTaskPage({
               value={stagingSlotId}
               frozen={Boolean(sheet.outboundStagingSlotId)}
               disabled={!canAct || actions.complete.isPending}
-              onChange={(slotId) => setStagingChoice({ shipmentId, slotId })}
+              onChange={actions.staging.choose}
             />
           </div>
         )}
@@ -196,28 +198,33 @@ export default function TransferPickTaskPage({
                       />
                     </div>
                   ) : null}
-                  <PickEntryWorkspace
-                    line={actions.entry.line}
-                    scan={actions.entry.scan}
-                    quantity={actions.entry.quantity}
-                    maximumQuantity={actions.entry.maximumQuantity}
-                    quantityError={actions.entry.quantityError}
-                    isPending={actions.entry.isPending}
-                    uncertain={actions.entry.uncertain}
-                    eachUnit={actions.entry.eachUnit}
-                    onScanSlot={actions.entry.scanSlot}
-                    onScanProduct={actions.entry.scanProduct}
-                    onQuantityChange={actions.entry.changeQuantity}
-                    onUseAlternative={actions.entry.useAlternative}
-                    onRescan={actions.entry.rescan}
-                    onConfirm={() => void actions.entry.confirm()}
-                  />
+                  <fieldset
+                    className="min-w-0 border-0 p-0"
+                    disabled={draftBlocked && !actions.entry.uncertain}
+                  >
+                    <PickEntryWorkspace
+                      line={actions.entry.line}
+                      scan={actions.entry.scan}
+                      quantity={actions.entry.quantity}
+                      maximumQuantity={actions.entry.maximumQuantity}
+                      quantityError={actions.entry.quantityError}
+                      isPending={actions.entry.isPending}
+                      uncertain={actions.entry.uncertain}
+                      eachUnit={actions.entry.eachUnit}
+                      onScanSlot={actions.entry.scanSlot}
+                      onScanProduct={actions.entry.scanProduct}
+                      onQuantityChange={actions.entry.changeQuantity}
+                      onUseAlternative={actions.entry.useAlternative}
+                      onRescan={actions.entry.rescan}
+                      onConfirm={() => void actions.entry.confirm()}
+                    />
+                  </fieldset>
                 </div>
               ) : null}
               <TransferPickLinesTable
                 lines={lines}
                 selectedId={actions.entry.line?.lineId}
-                canAct={canAct}
+                canAct={canAct && !draftBlocked}
                 busy={
                   actions.entry.isPending ||
                   actions.entry.uncertain ||
@@ -252,6 +259,7 @@ export default function TransferPickTaskPage({
             disabled={
               !canDispatch ||
               !validStaging ||
+              draftBlocked ||
               actions.complete.isPending ||
               actions.entry.isPending ||
               actions.entry.uncertain ||
@@ -268,6 +276,7 @@ export default function TransferPickTaskPage({
       <PickSwitchDialog
         line={actions.switch.line}
         form={actions.switch.form}
+        recovery={actions.switch.recovery}
         alternatives={actions.switch.alternatives}
         isLoadingAlternatives={actions.alternativesLoading}
         isNonFefo={actions.switch.isNonFefo}
@@ -278,6 +287,7 @@ export default function TransferPickTaskPage({
       <PickEscalateDialog
         line={actions.escalate.line}
         form={actions.escalate.form}
+        recovery={actions.escalate.recovery}
         isPending={actions.escalate.isPending}
         onOpenChange={actions.escalate.onOpenChange}
         onSubmit={(values) => void actions.escalate.submit(values)}
@@ -285,6 +295,7 @@ export default function TransferPickTaskPage({
       <ReturnPickDialog
         line={actions.returnPick.line}
         form={actions.returnPick.form}
+        recovery={actions.returnPick.recovery}
         picks={actions.returnPick.picks}
         scannedSlotError={actions.returnPick.scanError}
         isPending={actions.returnPick.isPending}

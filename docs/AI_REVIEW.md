@@ -1,5 +1,22 @@
 # AI Review Handoff
 
+## 2026-12-07 — Fix review findings F1/F2
+
+- Rejected transfer-pick commands end their old journal state before a corrected dispatch. Unknown retries keep the original command and pending marker. Stock issue picking also clears the journal flag only after a definite rejection has restored content.
+- Failed discard preserves input and reports a recoverable error; revision conflicts require rereading rather than silently resuming writes with stale ownership.
+- Added regression tests for reject → corrected dispatch → timeout → exact retry, failed discard recovery, and other-tab conflict. Focused checks: 24/24 passed. Final regression: 244/244 tests across 59 files passed (`../outputs/web-recovery-findings-regression.log`). Scoped ESLint, production TypeScript and diff whitespace checks passed.
+- No BE/database changes or commit/push. This does not complete the outstanding AI-prefill, stale comparison and full live/native acceptance work.
+
+## 2026-12-07 — Browser form recovery (in progress)
+
+State: IN_PROGRESS. Do not mark approved/merge-ready yet. Implementation ledger and remaining execution forms: [FORM_DRAFT_RECOVERY.md](FORM_DRAFT_RECOVERY.md).
+
+- Added shared bounded IndexedDB content recovery with feature schemas, 500 ms debounce, explicit restore/discard, version/session guards, revision CAS and durable pending markers. Acknowledgement deletes only its own submitted revision; no automatic command replay on restore.
+- Integrated the currently listed create/edit and execution forms; migrated manual-count localStorage drafts only after explicit comparison and a successful target write. Old files/scans are not treated as new evidence. Main manual execution forms, including separate pick dialogs, plan editors and scanner count entry, are integrated. AI-prefill paths and full live/native acceptance remain separate in the ledger.
+- Final regression on the current code passed 241 tests / 58 files, including the added online-only cases (`../outputs/web-draft-regression-final.log`). Current shared hook: 16/16 tests. Production-config TypeScript and changed-file lint passed. Default config still includes existing fixture/generated-route errors outside modified source. Edge 158 tested the real local inbound form with intercepted APIs: blank quantity, multiple rows, reopen, discard confirmation, pending blocking and explicit quota fallback; no deployment/DB E2E claim.
+- Fixed a reproduced stuck recovery state after acknowledgement changed an editable document version. Unknown operations remain protected across version changes, including in explicit online-only mode. Initial storage read failure/revision conflict cannot bypass an unread or known pending record.
+- GitNexus tracked diff is CRITICAL due to multi-workflow reach (372 indexed symbols / 70 affected processes in the latest report). Pre-existing AGENTS.md/CLAUDE.md changes are excluded from feature ownership; new files are reviewed directly. No dependency, BE, database, migration, push or FE commit in this work so far. Mobile was separately committed as e9928bc.
+
 ## 2026-12-06 — Login policy footer removal
 
 State: READY_FOR_CODEX_REVIEW. Implementation and scoped verification.

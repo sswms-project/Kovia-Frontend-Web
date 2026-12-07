@@ -44,6 +44,10 @@ import {
   useUpdateGoodsReceiptMutation,
 } from '../hooks/use-inbound'
 import { goodsReceiptSchema, type GoodsReceiptFormValues } from '../schemas/inbound.schema'
+import { receivingContentSchema } from '../schemas/receiving-content.schema'
+import { useAuthStore } from '@/stores/auth.store'
+import { axiosClient } from '@/lib/axios'
+import { useFormDraft } from '@/hooks/use-form-draft'
 import type { ReceivingTask } from '../types/inbound.types'
 
 export default function GoodsReceiptDetailPage({ receiptId }: { readonly receiptId: string }) {
@@ -64,13 +68,6 @@ export default function GoodsReceiptDetailPage({ receiptId }: { readonly receipt
     detailQuery.data,
     actionsQuery.data?.selfApprovalRequired ?? false
   )
-  const receivingLocation = useReceivingLocationSelection(
-    detailQuery.data?.warehouseId,
-    receiptId,
-    !detailQuery.data?.arrivalConfirmedAt && !!actionsQuery.data?.allowedActions.includes('Submit'),
-    false,
-    detailQuery.data?.receivingSlotId
-  )
   const submitMutation = useSubmitGoodsReceiptMutation()
   const approveMutation = useApproveGoodsReceiptMutation()
   const rejectMutation = useRejectGoodsReceiptMutation()
@@ -80,6 +77,29 @@ export default function GoodsReceiptDetailPage({ receiptId }: { readonly receipt
   const form = useForm<GoodsReceiptFormValues>({
     resolver: zodResolver(goodsReceiptSchema),
     defaultValues: { inboundRequestId: '', receiptCode: '', lines: [] },
+  })
+  const localReceivingSlotId = useWatch({ control: form.control, name: 'localReceivingSlotId' })
+  const receivingLocation = useReceivingLocationSelection(
+    detailQuery.data?.warehouseId,
+    receiptId,
+    !detailQuery.data?.arrivalConfirmedAt && !!actionsQuery.data?.allowedActions.includes('Submit'),
+    false,
+    detailQuery.data?.receivingSlotId,
+    isEditing ? localReceivingSlotId : undefined
+  )
+  const draftUser = useAuthStore((state) => state.user)
+  const contentDraft = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      draftUser?.tenantId,
+      draftUser?.id,
+      'goods-receipt-edit',
+      receiptId,
+    ]),
+    version: editVersion,
+    enabled: !!draftUser && isEditing && !!actionsQuery.data?.allowedActions.includes('Update'),
+    parse: (value) => receivingContentSchema.parse(value),
   })
 
   const receiptLines = useWatch({ control: form.control, name: 'lines' })
@@ -123,6 +143,7 @@ export default function GoodsReceiptDetailPage({ receiptId }: { readonly receipt
   }
 
   async function saveUpdate(values: GoodsReceiptFormValues, shouldSubmit: boolean) {
+    let updateSucceeded = false
     if (
       shouldSubmit &&
       values.lines.some((line) => line.receivedQty > 0) &&
@@ -142,6 +163,7 @@ export default function GoodsReceiptDetailPage({ receiptId }: { readonly receipt
       : {}
     if (!refusalPayload) return
     try {
+      await contentDraft.beforeSubmit('UpdateGoodsReceipt')
       await updateMutation.mutateAsync({
         receiptId,
         request: {
@@ -160,17 +182,22 @@ export default function GoodsReceiptDetailPage({ receiptId }: { readonly receipt
           })),
         },
       })
+      updateSucceeded = true
+      await contentDraft.confirmed()
       if (shouldSubmit) {
         const refreshed = await detailQuery.refetch()
         if (!refreshed.data?.version) throw new Error('Missing receipt version')
-        await submitMutation.mutateAsync({
+        const submitRequest = {
           receiptId,
           expectedVersion: refreshed.data.version,
           receivingSlotId: values.lines.some((line) => line.receivedQty > 0)
             ? (detailQuery.data?.receivingSlotId ?? receivingLocation.selected?.id)
             : null,
           ...refusalPayload,
-        })
+        }
+        await contentDraft.beforeSubmit('SubmitGoodsReceipt', submitRequest)
+        await submitMutation.mutateAsync(submitRequest)
+        await contentDraft.confirmed()
       }
       toast.success(
         shouldSubmit
@@ -179,7 +206,20 @@ export default function GoodsReceiptDetailPage({ receiptId }: { readonly receipt
       )
       setIsEditing(false)
     } catch (error) {
+      if (
+        !updateSucceeded &&
+        isApiErrorResponse(error) &&
+        [400, 401, 403, 404, 409, 422, 429].includes(error.statusCode)
+      )
+        await contentDraft.rejected()
       logMutationFailure(error)
+      if (updateSucceeded) {
+        toast.warning(
+          'Đã lưu thay đổi, nhưng chưa xác nhận được bước gửi duyệt. Kiểm tra trạng thái và lịch sử phiếu trước khi thử lại.'
+        )
+        setIsEditing(false)
+        return
+      }
       if (getApiErrorCode(error) === 'GOODS_RECEIPT_CODE_CONFLICT') {
         form.setError(
           'receiptCode',
@@ -383,7 +423,16 @@ export default function GoodsReceiptDetailPage({ receiptId }: { readonly receipt
         actionsQuery.data?.allowedActions.includes('Submit') && (
           <div className="shrink-0 border-b pb-4 empty:hidden">
             {needsReceivingLocationPick(receipt) && (
-              <ReceivingLocationPicker state={receivingLocation} disabled={isPending} />
+              <ReceivingLocationPicker
+                state={{
+                  ...receivingLocation,
+                  choose: (id) => {
+                    receivingLocation.choose(id)
+                    form.setValue('localReceivingSlotId', id, { shouldDirty: true })
+                  },
+                }}
+                disabled={isPending}
+              />
             )}
             {receipt.items.some((item) => (item.rejectedQuantity ?? 0) > 0) && (
               <RefusalEvidencePanel state={refusal} />
@@ -417,6 +466,7 @@ export default function GoodsReceiptDetailPage({ receiptId }: { readonly receipt
         onDownloadEvidence={(evidence) => void downloadEvidence(evidence)}
       />
       <PutawayPlanSheet
+        recovery={planEditor.recovery}
         open={planEditor.isOpen}
         receiptCode={receipt.receiptCode}
         items={planEditor.plannableItems}
@@ -455,6 +505,7 @@ export default function GoodsReceiptDetailPage({ receiptId }: { readonly receipt
         onUnassign={assignment.onUnassign}
       />
       <ReceiveGoodsDialog
+        recovery={contentDraft}
         acceptanceFirst={receipt.receivingFlowVersion === 1}
         receivingLocationField={
           !receipt.arrivalConfirmedAt ? (
@@ -479,7 +530,17 @@ export default function GoodsReceiptDetailPage({ receiptId }: { readonly receipt
         saveDraftLabel="Lưu thay đổi"
         mode="edit"
         onOpenChange={(open) => {
-          if (!open && !isPending) setIsEditing(false)
+          if (!open && !isPending) {
+            if (contentDraft.phase === 'ready' && form.formState.isDirty)
+              void contentDraft
+                .keep()
+                .then(() => setIsEditing(false))
+                .catch((error) => {
+                  logger.error(error)
+                  toast.error('Chưa lưu được nội dung nhập dở.')
+                })
+            else setIsEditing(false)
+          }
         }}
         onSaveDraft={() => void form.handleSubmit((values) => saveUpdate(values, false))()}
         onSaveAndSubmit={() => void form.handleSubmit((values) => saveUpdate(values, true))()}

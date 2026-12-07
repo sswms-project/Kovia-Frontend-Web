@@ -32,6 +32,7 @@ import {
 import { useTransferReceiveSheetQuery } from '../hooks/use-transfer-fulfillment'
 import { useTransferReceivableSlotsQuery } from '../hooks/use-transfers'
 import { useTransferReceiveForm } from '../hooks/use-transfer-receive-form'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import { useTransferRealtime } from '../hooks/use-transfer-realtime'
 import { useTransferViewer } from '../hooks/use-transfer-viewer'
 import { isCameraScanSupported } from '../utils/camera-scan'
@@ -145,6 +146,7 @@ export default function TransferLegacyReceiveTaskPage({
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-3">
+      {receive.contentDraft && <FormDraftNotice draft={receive.contentDraft} />}
       {sheet ? (
         <TransferWorkHeader
           heading="Nhận hàng điều chuyển"

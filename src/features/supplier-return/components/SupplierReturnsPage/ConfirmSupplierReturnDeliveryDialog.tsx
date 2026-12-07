@@ -1,4 +1,6 @@
 import type { UseFormReturn } from 'react-hook-form'
+import type { ComponentProps } from 'react'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -16,6 +18,7 @@ import type { SupplierReturn } from '../../types/supplier-return.types'
 import { SupplierReturnDeliveryLine } from './SupplierReturnDeliveryLine'
 
 export function ConfirmSupplierReturnDeliveryDialog({
+  recovery,
   item,
   form,
   isPending,
@@ -24,6 +27,7 @@ export function ConfirmSupplierReturnDeliveryDialog({
   onOpenChange,
   onSubmit,
 }: {
+  readonly recovery?: ComponentProps<typeof FormDraftNotice>['draft']
   readonly item: SupplierReturn | null
   readonly form: UseFormReturn<ConfirmSupplierReturnDeliveryFormValues>
   readonly isUncertain?: boolean
@@ -33,6 +37,7 @@ export function ConfirmSupplierReturnDeliveryDialog({
   readonly onSubmit: (values: ConfirmSupplierReturnDeliveryFormValues) => void
 }) {
   const itemsError = form.formState.errors.items
+  const blocked = isPending || isUncertain || (!!recovery && recovery.phase !== 'ready')
   return (
     <Dialog
       open={Boolean(item)}
@@ -49,6 +54,7 @@ export function ConfirmSupplierReturnDeliveryDialog({
               : 'Nhập số lượng thực tế đã giao.'}
           </DialogDescription>
         </DialogHeader>
+        {recovery && <FormDraftNotice draft={recovery} />}
         {item ? (
           <form
             className="flex min-h-0 flex-1 flex-col gap-3"
@@ -69,7 +75,7 @@ export function ConfirmSupplierReturnDeliveryDialog({
               </Alert>
             )}
             <fieldset
-              disabled={isPending || isUncertain}
+              disabled={blocked}
               className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain"
             >
               <FieldGroup>
@@ -79,7 +85,7 @@ export function ConfirmSupplierReturnDeliveryDialog({
                     line={line}
                     index={index}
                     form={form}
-                    disabled={isPending || isUncertain}
+                    disabled={blocked}
                   />
                 ))}
                 <FieldError errors={[itemsError?.root ?? itemsError]} />
@@ -94,7 +100,7 @@ export function ConfirmSupplierReturnDeliveryDialog({
               >
                 Đóng
               </Button>
-              <Button type="submit" disabled={isPending || isUncertain}>
+              <Button type="submit" disabled={blocked}>
                 {isPending ? <Spinner data-icon="inline-start" /> : null}
                 Xác nhận đã giao
               </Button>

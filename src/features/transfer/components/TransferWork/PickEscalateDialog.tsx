@@ -1,3 +1,5 @@
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
+import type { useFormDraft } from '@/hooks/use-form-draft'
 import type { UseFormReturn } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import {
@@ -14,12 +16,14 @@ import type { TransferPickEscalateFormValues } from '../../schemas/transfer-fulf
 import { PickLineLabel, PickReasonField, type LineScopedDialogProps } from './PickDialogParts'
 
 interface PickEscalateDialogProps extends LineScopedDialogProps {
+  readonly recovery?: ReturnType<typeof useFormDraft>
   readonly form: UseFormReturn<TransferPickEscalateFormValues>
   readonly onSubmit: (values: TransferPickEscalateFormValues) => void
 }
 
 export function PickEscalateDialog({
   line,
+  recovery,
   form,
   isPending,
   onOpenChange,
@@ -38,36 +42,42 @@ export function PickEscalateDialog({
                 dòng khác.
               </DialogDescription>
             </DialogHeader>
-            <PickReasonField
-              id="escalate-reason"
-              registration={form.register('reasonCode')}
-              error={errors.reasonCode?.message}
-            />
-            <Field data-invalid={Boolean(errors.note)}>
-              <FieldLabel htmlFor="escalate-note">Mô tả vấn đề</FieldLabel>
-              <Textarea
-                id="escalate-note"
-                rows={3}
-                maxLength={500}
-                aria-invalid={Boolean(errors.note)}
-                {...form.register('note')}
+            {recovery ? <FormDraftNotice draft={recovery} /> : null}
+            <fieldset
+              className="grid min-w-0 gap-4"
+              disabled={isPending || (!!recovery && recovery.phase !== 'ready')}
+            >
+              <PickReasonField
+                id="escalate-reason"
+                registration={form.register('reasonCode')}
+                error={errors.reasonCode?.message}
               />
-              <FieldError>{errors.note?.message}</FieldError>
-            </Field>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11"
-                disabled={isPending}
-                onClick={() => onOpenChange(false)}
-              >
-                Đóng
-              </Button>
-              <Button type="submit" className="h-11" disabled={isPending}>
-                {isPending ? 'Đang gửi…' : 'Gửi cho quản lý'}
-              </Button>
-            </DialogFooter>
+              <Field data-invalid={Boolean(errors.note)}>
+                <FieldLabel htmlFor="escalate-note">Mô tả vấn đề</FieldLabel>
+                <Textarea
+                  id="escalate-note"
+                  rows={3}
+                  maxLength={500}
+                  aria-invalid={Boolean(errors.note)}
+                  {...form.register('note')}
+                />
+                <FieldError>{errors.note?.message}</FieldError>
+              </Field>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11"
+                  disabled={isPending}
+                  onClick={() => onOpenChange(false)}
+                >
+                  Đóng
+                </Button>
+                <Button type="submit" className="h-11" disabled={isPending}>
+                  {isPending ? 'Đang gửi…' : 'Gửi cho quản lý'}
+                </Button>
+              </DialogFooter>
+            </fieldset>
           </form>
         ) : null}
       </DialogContent>

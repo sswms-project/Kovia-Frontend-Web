@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
+import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
 import type { FieldArrayWithId, UseFormReturn } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,6 +27,7 @@ import type { useRelocationDestinationPreview } from '../../hooks/use-relocation
 import { RelocationDestinationField } from './RelocationDestinationField'
 
 interface CreateRelocationTaskDialogProps {
+  readonly recovery?: ComponentProps<typeof FormDraftNotice>['draft']
   readonly destinationPreview: ReturnType<typeof useRelocationDestinationPreview>
   readonly open: boolean
   readonly form: UseFormReturn<CreateWarehouseRelocationFormValues>
@@ -72,134 +74,148 @@ export function CreateRelocationTaskDialog(props: CreateRelocationTaskDialogProp
               Chọn tồn khả dụng trong cùng một kho. Việc tạo task chưa làm thay đổi số lượng tồn.
             </DialogDescription>
           </DialogHeader>
+          {props.recovery && <FormDraftNotice draft={props.recovery} />}
           <form className="space-y-4" onSubmit={props.form.handleSubmit(props.onSubmit)}>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Field data-invalid={Boolean(errors.warehouseId)}>
-                <FieldLabel htmlFor="relocation-warehouse">Kho</FieldLabel>
-                <NativeSelect
-                  id="relocation-warehouse"
-                  value={props.form.watch('warehouseId')}
-                  onChange={(event) => props.onWarehouseChange(event.target.value)}
-                >
-                  <NativeSelectOption value="">Chọn kho</NativeSelectOption>
-                  {props.warehouseOptions
-                    .filter((warehouse) => warehouse.canManageWarehouse)
-                    .map((warehouse) => (
-                      <NativeSelectOption key={warehouse.id} value={warehouse.id}>
-                        {warehouse.warehouseCode} · {warehouse.warehouseName}
-                      </NativeSelectOption>
-                    ))}
-                </NativeSelect>
-                <FieldError errors={[errors.warehouseId]} />
-              </Field>
-              <Field data-invalid={Boolean(errors.priority)}>
-                <FieldLabel htmlFor="relocation-priority">Ưu tiên</FieldLabel>
-                <NativeSelect id="relocation-priority" {...props.form.register('priority')}>
-                  <NativeSelectOption value="Normal">Bình thường</NativeSelectOption>
-                  <NativeSelectOption value="Urgent">Khẩn</NativeSelectOption>
-                </NativeSelect>
-                <FieldError errors={[errors.priority]} />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="relocation-due-at">Hạn hoàn thành</FieldLabel>
-                <Input
-                  id="relocation-due-at"
-                  type="datetime-local"
-                  {...props.form.register('dueAt')}
-                />
-              </Field>
-            </div>
-            <Field data-invalid={Boolean(errors.reason)}>
-              <FieldLabel htmlFor="relocation-reason">Lý do điều chuyển</FieldLabel>
-              <Textarea id="relocation-reason" maxLength={500} {...props.form.register('reason')} />
-              <FieldError errors={[errors.reason]} />
-            </Field>
-
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="font-medium">Tồn kho cần điều chuyển</p>
-                  <p className="text-muted-foreground text-sm">
-                    Chỉ hiển thị hàng tốt, khả dụng và còn số lượng chưa được giữ chỗ.
-                  </p>
-                </div>
-                <Button type="button" variant="outline" size="sm" onClick={props.onAddLine}>
-                  <Plus aria-hidden="true" /> Thêm dòng
-                </Button>
-              </div>
-              <Input
-                aria-label="Tìm tồn kho nguồn"
-                placeholder="Tìm theo SKU, tên hàng hoặc vị trí…"
-                value={props.sourceSearch}
-                disabled={!props.form.watch('warehouseId')}
-                onChange={(event) => props.onSourceSearchChange(event.target.value)}
-              />
-              {props.fields.map((field, index) => {
-                const lineErrors = errors.lines?.[index]
-                return (
-                  <div
-                    key={field.id}
-                    className="grid gap-3 border p-3 md:grid-cols-[minmax(0,2fr)_7rem_minmax(0,2fr)_auto]"
+            <fieldset
+              className="min-w-0 space-y-4"
+              disabled={props.isPending || (!!props.recovery && props.recovery.phase !== 'ready')}
+            >
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field data-invalid={Boolean(errors.warehouseId)}>
+                  <FieldLabel htmlFor="relocation-warehouse">Kho</FieldLabel>
+                  <NativeSelect
+                    id="relocation-warehouse"
+                    value={props.form.watch('warehouseId')}
+                    onChange={(event) => props.onWarehouseChange(event.target.value)}
                   >
-                    <Field data-invalid={Boolean(lineErrors?.sourceInventoryStockId)}>
-                      <FieldLabel htmlFor={`relocation-source-${index}`}>Tồn kho nguồn</FieldLabel>
-                      <NativeSelect
-                        id={`relocation-source-${index}`}
-                        value={props.form.watch(`lines.${index}.sourceInventoryStockId`)}
-                        disabled={!props.form.watch('warehouseId')}
-                        onChange={(event) => props.onSourceChange(index, event.target.value)}
-                      >
-                        <NativeSelectOption value="">Chọn tồn kho</NativeSelectOption>
-                        {props.inventoryOptions.map((stock) => (
-                          <NativeSelectOption key={stock.id} value={stock.id}>
-                            {stock.sku} · {stock.productName} · {formatInventoryLocation(stock)} ·
-                            còn {stock.availableQuantity}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                      <FieldError errors={[lineErrors?.sourceInventoryStockId]} />
-                    </Field>
-                    <Field data-invalid={Boolean(lineErrors?.quantity)}>
-                      <FieldLabel htmlFor={`relocation-quantity-${index}`}>Số lượng</FieldLabel>
-                      <Input
-                        id={`relocation-quantity-${index}`}
-                        type="number"
-                        min="0.01"
-                        step="any"
-                        {...props.form.register(`lines.${index}.quantity`, { valueAsNumber: true })}
-                      />
-                      <FieldError errors={[lineErrors?.quantity]} />
-                    </Field>
-                    <RelocationDestinationField
-                      index={index}
-                      form={props.form}
-                      slots={props.slotOptions}
-                      preview={props.destinationPreview}
-                      disabled={props.isPending}
-                      isLoading={props.slotOptionsLoading ?? false}
-                      onOpenMap={() =>
-                        setMapTarget({
-                          fieldId: field.id,
-                          warehouseId: props.form.getValues('warehouseId'),
-                          sourceSlotId: props.form.getValues(`lines.${index}.sourceSlotId`),
-                        })
-                      }
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="self-end"
-                      disabled={props.fields.length === 1}
-                      onClick={() => props.onRemoveLine(index)}
-                      aria-label={`Xóa dòng ${index + 1}`}
-                    >
-                      <Trash2 aria-hidden="true" />
-                    </Button>
+                    <NativeSelectOption value="">Chọn kho</NativeSelectOption>
+                    {props.warehouseOptions
+                      .filter((warehouse) => warehouse.canManageWarehouse)
+                      .map((warehouse) => (
+                        <NativeSelectOption key={warehouse.id} value={warehouse.id}>
+                          {warehouse.warehouseCode} · {warehouse.warehouseName}
+                        </NativeSelectOption>
+                      ))}
+                  </NativeSelect>
+                  <FieldError errors={[errors.warehouseId]} />
+                </Field>
+                <Field data-invalid={Boolean(errors.priority)}>
+                  <FieldLabel htmlFor="relocation-priority">Ưu tiên</FieldLabel>
+                  <NativeSelect id="relocation-priority" {...props.form.register('priority')}>
+                    <NativeSelectOption value="Normal">Bình thường</NativeSelectOption>
+                    <NativeSelectOption value="Urgent">Khẩn</NativeSelectOption>
+                  </NativeSelect>
+                  <FieldError errors={[errors.priority]} />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="relocation-due-at">Hạn hoàn thành</FieldLabel>
+                  <Input
+                    id="relocation-due-at"
+                    type="datetime-local"
+                    {...props.form.register('dueAt')}
+                  />
+                </Field>
+              </div>
+              <Field data-invalid={Boolean(errors.reason)}>
+                <FieldLabel htmlFor="relocation-reason">Lý do điều chuyển</FieldLabel>
+                <Textarea
+                  id="relocation-reason"
+                  maxLength={500}
+                  {...props.form.register('reason')}
+                />
+                <FieldError errors={[errors.reason]} />
+              </Field>
+
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium">Tồn kho cần điều chuyển</p>
+                    <p className="text-muted-foreground text-sm">
+                      Chỉ hiển thị hàng tốt, khả dụng và còn số lượng chưa được giữ chỗ.
+                    </p>
                   </div>
-                )
-              })}
-            </div>
+                  <Button type="button" variant="outline" size="sm" onClick={props.onAddLine}>
+                    <Plus aria-hidden="true" /> Thêm dòng
+                  </Button>
+                </div>
+                <Input
+                  aria-label="Tìm tồn kho nguồn"
+                  placeholder="Tìm theo SKU, tên hàng hoặc vị trí…"
+                  value={props.sourceSearch}
+                  disabled={!props.form.watch('warehouseId')}
+                  onChange={(event) => props.onSourceSearchChange(event.target.value)}
+                />
+                {props.fields.map((field, index) => {
+                  const lineErrors = errors.lines?.[index]
+                  return (
+                    <div
+                      key={field.id}
+                      className="grid gap-3 border p-3 md:grid-cols-[minmax(0,2fr)_7rem_minmax(0,2fr)_auto]"
+                    >
+                      <Field data-invalid={Boolean(lineErrors?.sourceInventoryStockId)}>
+                        <FieldLabel htmlFor={`relocation-source-${index}`}>
+                          Tồn kho nguồn
+                        </FieldLabel>
+                        <NativeSelect
+                          id={`relocation-source-${index}`}
+                          value={props.form.watch(`lines.${index}.sourceInventoryStockId`)}
+                          disabled={!props.form.watch('warehouseId')}
+                          onChange={(event) => props.onSourceChange(index, event.target.value)}
+                        >
+                          <NativeSelectOption value="">Chọn tồn kho</NativeSelectOption>
+                          {props.inventoryOptions.map((stock) => (
+                            <NativeSelectOption key={stock.id} value={stock.id}>
+                              {stock.sku} · {stock.productName} · {formatInventoryLocation(stock)} ·
+                              còn {stock.availableQuantity}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                        <FieldError errors={[lineErrors?.sourceInventoryStockId]} />
+                      </Field>
+                      <Field data-invalid={Boolean(lineErrors?.quantity)}>
+                        <FieldLabel htmlFor={`relocation-quantity-${index}`}>Số lượng</FieldLabel>
+                        <Input
+                          id={`relocation-quantity-${index}`}
+                          type="number"
+                          min="0.01"
+                          step="any"
+                          {...props.form.register(`lines.${index}.quantity`, {
+                            valueAsNumber: true,
+                          })}
+                        />
+                        <FieldError errors={[lineErrors?.quantity]} />
+                      </Field>
+                      <RelocationDestinationField
+                        index={index}
+                        form={props.form}
+                        slots={props.slotOptions}
+                        preview={props.destinationPreview}
+                        disabled={props.isPending}
+                        isLoading={props.slotOptionsLoading ?? false}
+                        onOpenMap={() =>
+                          setMapTarget({
+                            fieldId: field.id,
+                            warehouseId: props.form.getValues('warehouseId'),
+                            sourceSlotId: props.form.getValues(`lines.${index}.sourceSlotId`),
+                          })
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="self-end"
+                        disabled={props.fields.length === 1}
+                        onClick={() => props.onRemoveLine(index)}
+                        aria-label={`Xóa dòng ${index + 1}`}
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </Button>
+                    </div>
+                  )
+                })}
+              </div>
+            </fieldset>
             <DialogFooter>
               <Button
                 type="button"
@@ -209,7 +225,14 @@ export function CreateRelocationTaskDialog(props: CreateRelocationTaskDialogProp
               >
                 Hủy
               </Button>
-              <Button type="submit" disabled={props.isPending || props.destinationPreview.busy}>
+              <Button
+                type="submit"
+                disabled={
+                  props.isPending ||
+                  props.destinationPreview.busy ||
+                  (!!props.recovery && props.recovery.phase !== 'ready')
+                }
+              >
                 {props.isPending ? 'Đang tạo…' : 'Tạo công việc'}
               </Button>
             </DialogFooter>

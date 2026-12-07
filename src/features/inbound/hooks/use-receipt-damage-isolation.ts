@@ -1,6 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useRef, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
+import { useFormDraft } from '@/hooks/use-form-draft'
+import { useAuthStore } from '@/stores/auth.store'
+import { axiosClient } from '@/lib/axios'
+import { logger } from '@/lib/logger'
+import { isApiErrorResponse } from '@/lib/api-error'
+import { damageIsolationContentSchema } from '../schemas/damage-isolation-content.schema'
 import { toast } from 'sonner'
 import {
   receiptDamageIsolationSchema,
@@ -19,12 +25,6 @@ export function useReceiptDamageIsolation(
   const [discard, setDiscard] = useState(false)
   const lock = useRef(false)
   const mutation = useIsolateReceiptDamageMutation()
-  const location = useReceivingLocationSelection(
-    target?.warehouseId,
-    `${target?.id}:${target?.version}`,
-    !!target,
-    true
-  )
   const form = useForm<ReceiptDamageIsolationValues>({
     resolver: zodResolver(receiptDamageIsolationSchema),
     defaultValues: {
@@ -33,6 +33,30 @@ export function useReceiptDamageIsolation(
       confirmedSlotCode: '',
       physicallySeparated: false,
     },
+  })
+  const localIsolationSlotId = useWatch({ control: form.control, name: 'localIsolationSlotId' })
+  const location = useReceivingLocationSelection(
+    target?.warehouseId,
+    `${target?.id}:${target?.version}`,
+    !!target,
+    true,
+    undefined,
+    localIsolationSlotId
+  )
+  const user = useAuthStore((state) => state.user)
+  const persists = !!user && allowed && !!target
+  const recovery = useFormDraft({
+    form,
+    scope: JSON.stringify([
+      axiosClient.defaults.baseURL,
+      user?.tenantId,
+      user?.id,
+      'receipt-damage-isolation',
+      target?.id,
+    ]),
+    version: target?.version ?? '',
+    enabled: persists,
+    parse: (value) => damageIsolationContentSchema.parse(value),
   })
   function open() {
     if (!receipt || !allowed || lock.current) return
@@ -79,17 +103,30 @@ export function useReceiptDamageIsolation(
       }
       lock.current = true
       try {
-        await mutation.mutateAsync({
+        const request = {
           receiptId: target.id,
           request: {
-            ...values,
+            goodsReceiptItemId: values.goodsReceiptItemId,
+            quantity: values.quantity,
+            confirmedSlotCode: values.confirmedSlotCode,
+            physicallySeparated: values.physicallySeparated,
             destinationSlotId: location.selected.id,
             expectedVersion: target.version,
           },
-        })
+        }
+        if (persists) await recovery.beforeSubmit('IsolateReceiptDamage', request)
+        await mutation.mutateAsync(request)
+        if (persists) await recovery.confirmed()
         toast.success('Đã xác nhận cách biệt hàng hỏng. Tổng tồn không đổi; hàng vẫn Hold.')
         setTarget(null)
       } catch (failure) {
+        if (
+          persists &&
+          isApiErrorResponse(failure) &&
+          [400, 401, 403, 404, 409, 422, 429].includes(failure.statusCode)
+        )
+          await recovery.rejected()
+        logger.error(failure)
         toast.error(getApiErrorMessage(failure, 'Chưa thể xác nhận cách biệt.'))
       } finally {
         lock.current = false
@@ -97,9 +134,16 @@ export function useReceiptDamageIsolation(
     })()
   }
   return {
+    recovery: persists ? recovery : undefined,
     target,
     form,
-    location,
+    location: {
+      ...location,
+      choose: (id: string) => {
+        location.choose(id)
+        form.setValue('localIsolationSlotId', id, { shouldDirty: true })
+      },
+    },
     mutation,
     discard,
     setDiscard,
@@ -107,14 +151,34 @@ export function useReceiptDamageIsolation(
     confirm,
     close: () => {
       if (!lock.current) {
+        if (persists && recovery.phase !== 'ready') {
+          setTarget(null)
+          return
+        }
         if (form.formState.isDirty || location.selected) setDiscard(true)
         else setTarget(null)
       }
     },
-    discardChanges: () => {
-      if (!lock.current) {
+    keepAndClose: async () => {
+      try {
+        if (persists) await recovery.keep()
         setTarget(null)
         setDiscard(false)
+      } catch (error) {
+        logger.error(error)
+        toast.error('Chưa lưu được nội dung cách biệt hàng hỏng.')
+      }
+    },
+    discardChanges: async () => {
+      if (!lock.current) {
+        try {
+          if (persists) await recovery.discard()
+          setTarget(null)
+          setDiscard(false)
+        } catch (error) {
+          logger.error(error)
+          toast.error('Chưa bỏ được bản lưu.')
+        }
       }
     },
   }

@@ -2,9 +2,15 @@ import { z } from 'zod'
 import { operationalToday } from '@/lib/operational-date-time'
 import { nonEmptyDotNetGuidSchema } from '@/lib/dotnet-guid.schema'
 import { quantitySchema } from '@/lib/quantity-rules'
+import { openingStockContentLineSchema } from './opening-stock-content.schema'
 
 export const createOpeningStockSchema = z
   .object({
+    // Client-only staging rows; API mappers explicitly select command fields.
+    localDraftLines: z
+      .array(openingStockContentLineSchema.extend({ quantity: z.number().finite() }))
+      .max(200)
+      .optional(),
     code: z
       .string()
       .trim()
