@@ -1,6 +1,7 @@
 import { Eye, Pencil } from 'lucide-react'
 import { ClickableTableRow } from '@/components/operations/ClickableTableRow'
 import { Button } from '@/components/ui/button'
+import { ProductThumbnail } from './ProductThumbnail'
 import {
   Table,
   TableBody,
@@ -33,7 +34,8 @@ export function ProductListTable({
     <Table>
       <TableHeader>
         <TableRow className="bg-muted/40">
-          <TableHead className="sticky top-0 z-10 w-[200px] pl-4">Mã hàng hóa</TableHead>
+          <TableHead className="w-20 pl-4">Hình ảnh</TableHead>
+          <TableHead className="sticky top-0 z-10 w-[200px]">Mã hàng hóa</TableHead>
           <TableHead className="sticky top-0 z-10">Tên sản phẩm</TableHead>
           <TableHead className="sticky top-0 z-10">Danh mục</TableHead>
           <TableHead className="sticky top-0 z-10">Đơn vị chính</TableHead>
@@ -52,9 +54,14 @@ export function ProductListTable({
             className="hover:bg-muted/30"
             onActivate={() => onView(product)}
           >
-            <TableCell className="text-muted-foreground pl-4 font-mono text-xs">
-              {product.sku}
+            <TableCell className="w-20 pl-4">
+              <ProductThumbnail
+                key={product.imageUrl ?? ''}
+                imageUrl={product.imageUrl}
+                productName={product.productName}
+              />
             </TableCell>
+            <TableCell className="text-muted-foreground font-mono text-xs">{product.sku}</TableCell>
             <TableCell className="font-medium">{product.productName}</TableCell>
             <TableCell className="text-muted-foreground text-sm">
               <span title={product.categoryPath ?? undefined}>{product.categoryName ?? '—'}</span>
