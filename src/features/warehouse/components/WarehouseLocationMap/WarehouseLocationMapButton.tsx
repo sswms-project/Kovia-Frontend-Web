@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { MapPin } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import {
   Dialog,
   DialogContent,
@@ -25,6 +26,7 @@ interface WarehouseLocationMapButtonProps {
   readonly canView: boolean
   readonly ready: boolean
   readonly onOpen?: () => void
+  readonly className?: string
 }
 
 export function WarehouseLocationMapButton(props: WarehouseLocationMapButtonProps) {
@@ -58,7 +60,7 @@ function LocationMapSession(props: WarehouseLocationMapButtonProps) {
           type="button"
           variant="outline"
           size="sm"
-          className="mt-1 h-10 w-fit sm:h-8"
+          className={cn('mt-1 h-10 w-fit sm:h-8', props.className)}
           disabled={!props.ready}
           aria-label={`Xem sơ đồ vị trí ${props.locationLabel}`}
         >
