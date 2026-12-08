@@ -117,7 +117,7 @@ function QuickSearchSession({
             aria-controls={`${titleId}-popup`}
             placeholder="Tìm nhanh hàng hóa…"
             maxLength={255}
-            className="text-on-surface placeholder:text-on-surface-variant hidden h-8 w-48 border-0 bg-transparent shadow-none focus-visible:ring-0 lg:block xl:w-64"
+            className="text-on-surface placeholder:text-on-surface-variant hidden h-8 w-48 rounded-full border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 lg:block xl:w-64"
             value={text}
             onFocus={() => setOpen(true)}
             onChange={(event) => {
@@ -170,12 +170,30 @@ function QuickSearchSession({
             event.preventDefault()
         }}
       >
-        <div className="flex items-center justify-between">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
           <strong id={titleId}>Tìm nhanh hàng hóa</strong>
+          <NativeSelect
+            className="order-3 col-span-2 w-full min-w-0 sm:order-2 sm:col-span-1 sm:max-w-80 sm:justify-self-end"
+            aria-label="Kho tìm kiếm"
+            value={effectiveWarehouseId}
+            onChange={(event) => {
+              setWarehouseId(event.target.value)
+              setWarehouseNotice(false)
+              setPage(1)
+            }}
+          >
+            <NativeSelectOption value="">Tất cả kho được phép truy cập</NativeSelectOption>
+            {warehouses.data?.map((w) => (
+              <NativeSelectOption key={w.id} value={w.id}>
+                {w.warehouseCode} · {w.warehouseName}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
           <Button
             variant="ghost"
             size="icon"
             aria-label="Đóng tìm kiếm"
+            className="order-2 sm:order-3"
             onClick={() => setOpen(false)}
           >
             <X />
@@ -199,22 +217,7 @@ function QuickSearchSession({
             if (event.key === 'Enter') submit()
           }}
         />
-        <NativeSelect
-          aria-label="Kho tìm kiếm"
-          value={effectiveWarehouseId}
-          onChange={(event) => {
-            setWarehouseId(event.target.value)
-            setWarehouseNotice(false)
-            setPage(1)
-          }}
-        >
-          <NativeSelectOption value="">Tất cả kho được phép truy cập</NativeSelectOption>
-          {warehouses.data?.map((w) => (
-            <NativeSelectOption key={w.id} value={w.id}>
-              {w.warehouseCode} · {w.warehouseName}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+
         {warehouseNotice && (
           <p role="status">
             Kho đã chọn không còn trong danh sách khả dụng. Đã chuyển sang tất cả kho được phép truy
@@ -274,7 +277,7 @@ function QuickSearchSession({
                   {number(item.availableQuantity, item.quantityPrecision)} {item.unitName}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button asChild size="sm" variant="outline">
+                  <Button asChild size="sm" variant="outline" className="h-10 sm:h-8">
                     <Link
                       href={{
                         pathname: APP_ROUTES.inventory,
@@ -287,6 +290,7 @@ function QuickSearchSession({
                     </Link>
                   </Button>
                   <WarehouseLocationMapButton
+                    className="mt-0"
                     warehouseId={item.warehouseId}
                     warehouseName={item.warehouseName}
                     slotId={item.slotId}
