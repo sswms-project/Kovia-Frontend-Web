@@ -81,8 +81,14 @@ export function CanvasBusinessObject({
   const isRack = 'rackCode' in object
   const code = isRack ? object.rackCode : object.zoneCode
   const key = `${target}:${object.id}`
+  const containsSelectedSlot =
+    mode === 'viewer' &&
+    isRack &&
+    selection?.kind === 'slot' &&
+    Boolean(slotsByRack.get(object.id)?.some((slot) => slot.id === selection.id))
   const selected =
     isSelected(selection, target, object.id) ||
+    containsSelectedSlot ||
     (isRack && Boolean(rackEditing?.ids.includes(object.id)))
   const isZone = !isRack
   const parentHighlighted = isZone && object.id === selectedZoneId

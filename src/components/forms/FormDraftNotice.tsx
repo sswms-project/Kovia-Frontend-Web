@@ -32,7 +32,7 @@ interface Props {
   >
 }
 export function FormDraftNotice({ draft }: Props) {
-  if (draft.phase === 'ready' && !draft.savedAt && !draft.onlineOnly) return null
+  if (draft.phase === 'ready' && !draft.onlineOnly) return null
   return (
     <Alert role="status" aria-live="polite">
       <AlertTitle>

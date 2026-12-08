@@ -1,0 +1,1 @@
+export { InventoryQuickSearch } from './InventoryQuickSearch'
