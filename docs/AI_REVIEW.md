@@ -1,4 +1,65 @@
+## 2026-12-08 — Search query simplification and header inventory navigation
+
+State: READY_FOR_FINAL_REVIEW. Implementer: Codex. This entry supersedes the UNION implementation/performance status below; it does not claim independent review or production performance acceptance.
+
+- Measurement-driven change: one product filter instead of three UNION ALL branches; code match factored outside name tokens. Exact SKU/barcode ranking, partial matches, accent/Đ folding, tenant/warehouse scope, grouping and paging preserved. No schema/index/migration or stock-writing change. Read-only retained-fixture comparison checks the same result IDs/order in all seven cases. Reads42–44→38; latency improvement is not uniform, so full API/load performance objective remains unverified.
+- Header: typing still shows scoped suggestions after debounce; Enter/magnifier with an open valid search opens inventory by keyword + selected warehouse. Clicking a product opens its product/warehouse filter. Uses Next Link (no per-keystroke prefetch); Enter activates that same link so existing document click guards can intercept. Invalid keywords and unverified warehouse options do not navigate. A closed launcher first opens suggestions.
+- Inventory URL now forwards searchTerm. Entry clears stale product, slot, depleted and warehouse filters (All explicitly clears prior warehouse), and blocks the stock read/export until the entry is applied. URL-entry debounce is initialized from that entry, so previous search text cannot be dispatched. Subsequent local edits remain usable.
+- Validation: BE121/121, read-only SQL1/1 (including grouped availability/scope/paging), FE28/28, production TypeScript/scoped ESLint, git diff --check passed. Edge/Chrome UI fixture inspected at desktop/narrow; not live end-to-end. Existing dependency warnings remain. GitNexus tracked diff: LOW; new untracked symbols are not fully indexed, so callers/SQL translation and tests were checked directly too.
+- Evidence: workspace outputs/search-benchmark-optimized-20261208/README.md + summary.json and outputs/search-optimization-benchmark-20261208.log; FE outputs/search-qa-20261208/optimized-edge-{desktop,narrow}.png.
+- Only SELECT/session diagnostics against retained LocalDB KoviaQuickSearchQA_6ed5c3e5d3a04d93a9be74d56a8a87ca in this optimization pass. No deployment database access, mutation, creation, deletion, commit, push or deploy. Preserve user-owned appsettings/AGENTS/CLAUDE and existing autosave UI edit.
+
+## 2026-12-08 — Post-fix SQL benchmark executed
+
+- User explicitly requested SQL/benchmark. Opt-in isolated LocalDB fixture1/1 passed; actual provider/server/database asserted before creation. QA database retained; no deletion or deployment database mutation.
+- 1002 products,7 cases ×20 warm samples per old/new query. Estimated plans now have2 Index Seek plus1 fallback scan; reads increased38→42/44 and latency also increased in this fixture. **R4 performance objective remains open: no speedup established.** Runtime SQL functional regression passed; full API/load/actual plan remain unverified.
+- Evidence: workspace outputs/search-benchmark-after-fix-20261208/README.md and summary.json; full log in outputs/search-benchmark-after-fix-20261208.log. No production-query edits/commit/push in this benchmark turn. Test harness expanded only to cover seven scenarios and verify the local server before writes.
+
+## 2026-12-08 — Search findings fixed (implementation pass)
+
+State: READY_FOR_FINAL_REVIEW. Implementer: Codex. This supersedes the findings status below, without claiming independent review or live performance acceptance.
+
+- R1 fixed: SQL fixture retains its exact QA database and prints the name; EnsureDeleted cleanup removed. No database commands/SQL fixture execution in this fix turn. Existing archived benchmark files remain historical, not post-fix performance evidence.
+- R2 fixed: hook validates warehouseId against the refreshed options before dispatch and derives an allowed fallback/page1. UI reconciles the removed selection once, reports fallback, and does not manually refetch old stock on reopening. Regression checks every dispatch, not only the last one.
+- R3 fixed: shared Zod keyword validation mirrors the header BE constraints; >6 words is explained locally without a stock request. Existing ErrorState inline receives the original error; no Retry loop for400/403. Popup scroll is bounded by available Radix height.
+- R4 implemented in the read query: disjoint UNION ALL branches for native SKU equality, barcode equality excluding SKU matches, and remaining text/code matches excluding both. Tenant/warehouse/product filters and stable ranking/paging remain in SQL. No index hints/schema/global collation changes. Metadata-only translation tests verify equality branches, no duplicate/lost partial-code matches, grouped-query translation and closed DB connection. Actual post-change seek selection, reads/latency and full HTTP acceptance have NOT been measured; production speedup is not claimed.
+- Checks: BE121/121 non-network tests passed (including3 translation/partition checks); BE/API test-project build passed with existing local-content workaround. FE21/21 tests passed, scoped ESLint and production TypeScript passed. SQL LocalDB suite intentionally excluded; no new runtime SQL measurement. Pre-existing dependency warnings remain out of scope.
+- No commit/push/deploy or changes to user-owned appsettings/AGENTS/CLAUDE/autosave files. Review only prior findings/direct regressions at final review, per BE AGENTS review-loop limit.
+
+## 2026-12-08 — Search review round 1 (self-review)
+
+State: NEEDS_CLAUDE_FIX (shared BE/FE task; High finding in BE test fixture). Review only: no production source edits and no database commands in this round. Existing user changes preserved.
+
+- **R1 High — BE / unsafe QA cleanup:** `Application.Tests/Features/Inventory/InventoryQuickSearchSqlTests.cs:92-96` calls EnsureDeletedAsync unconditionally in finally. BE AGENTS explicitly requires user authorization naming the exact database even for disposable fixtures; opt-in environment and generated prefixes do not grant that authorization. Remove destructive cleanup and retain the QA database, or require a separate explicit authorization for the exact target. No SQL fixture rerun during this review.
+- **R2 Medium — FE / obsolete warehouse filter:** `src/features/inventory/hooks/use-inventory-quick-search.ts:20-37` and `InventoryQuickSearch.tsx:48,155-162` retain warehouseId after refreshed options remove it. Repro: select w, close, revoke w/return w2 in lookup, reopen. Select displays All but request still sends w. BE should deny it; the UI is inconsistent and can get stuck on retries. Validate selected ID against fresh options, reset/notify and block stale-ID dispatch before searching. Add regression coverage.
+- **R3 Medium — FE / lost validation errors:** `InventoryQuickSearch.tsx:168-180` replaces every API failure with generic load failure. Header permits seven-word text, while BE validator allows six; 400 then appears as retryable load failure and Retry repeats the same invalid request. Mirror token validation and render the original error through the existing error component/formatter, distinguishing invalid input, forbidden scope and network failure. Add regression coverage.
+- **R4 Medium — incomplete planned performance work:** `ProductSearch.cs:42,55` still filters by Contains; exact equality affects ranking, not a separate selective lookup. Both captured plans scan. No proven seek path for ordinary exact SKU/barcode input (the one-character branch does not cover normal codes). Implement/measure a semantics-preserving exact-code path or keep this deliverable explicitly pending; do not claim the performance plan complete or a speedup.
+
+Evidence: five additional FE probes at `SSWMS-Frontend/outputs/search-review-20261208/probes.test.tsx`: 3 passed (slow loading/reopening and immediate submit), 2 failed exactly for R2/R3. Log: same folder/probes.log. Existing119 BE and17 FE results are from the implementation turn, not rerun here. No new tenant/warehouse data leak or stock mutation was established in this scoped review; this is not full live acceptance.
+
+Safety correction for the previous implementation turn: the SQL fixture ran on Microsoft.EntityFrameworkCore.SqlServer, `(localdb)\MSSQLLocalDB`, uniquely named KoviaQuickSearchQA databases and then executed EnsureDeletedAsync. Latest archived example: `KoviaQuickSearchQA_86ea82e2504c47059f0c27f562d740c5`; benchmark artifact time2026-12-08 15:09:59 Asia/Saigon, before finally cleanup (not an exact SQL-drop timestamp). Source command and pass output remain in workspace outputs/search-regression-be-final.log; benchmark identity in outputs/search-benchmark-20261208/summary.json. Archived QA artifact names also include 2c58163ec9bd4c67a104e97d917d741b,7f56a14476d6492b96918b1d4c8029a9,c9289f09003f4c46ae83d261431bff8a,dc54df0bb86a4c77ad8c9cb21831984d,f9b8467cbf0c4c578dd115d71e9b5918 (all prefixed KoviaQuickSearchQA\_). This cleanup violated the BE rule despite being local and isolated. No deployment database mutation was part of that fixture. All database commands are stopped; no recovery/creation/migration/cleanup was attempted in the review.
+
+## 2026-12-08 — Product search and header quick search
+
+Implementer: Codex. State: READY_FOR_CODEX_REVIEW (self-verification only).
+
+- Header quick-search input/popup, scoped warehouse lookup, debounce/cancellation/freshness, inventory deep links and existing map integration.
+- BE 119/119 including opt-in isolated SQL Server fixture; FE17/17; production TS/scoped ESLint passed. Edge/Chrome fixture checks are not live JWT/API acceptance. No deploy DB writes/migrations/startup, commit or push.
+- Benchmark: product-query fixture1002 rows/20 warm runs; scan persists and no proven speedup/index-seek fast path. No Full-Text/index/schema changes. Full API performance/live end-to-end remain unverified.
+- Detailed handoff: ../outputs/ban-giao-tim-kiem-hang-hoa-20261208.md (workspace outputs, not a repo-relative link). Preserve pre-existing user changes.
+
 # AI Review Handoff
+
+## 2026-12-08 — Highlight the rack containing the selected inventory slot
+
+- The stock map already initializes the location selection and focuses its rack. In viewer mode, also draw the containing rack's existing selection outline and check badge when a slot is selected, including when the slot grid is hidden at low zoom. Keep the exact slot selected for inventory filtering; designer selection behavior is unchanged.
+- GitNexus: LOW risk, direct caller CanvasObjectLayer and indirect WarehouseCanvas. No API, BE or database changes.
+- 15/15 focused tests passed (map opening/focus props, system-default and unplaced locations, initial slot highlight at normal/low zoom, selection changes and designer behavior). Production TypeScript (`tsconfig.production.json`), scoped ESLint and diff checks passed. Full typecheck reports unrelated existing QA/generated-route errors; full lint was stopped while scanning generated QA bundles. No live/deployed browser verification or commit/push.
+
+## 2026-12-08 — Hide routine autosave success notice
+
+- Hide FormDraftNotice in normal ready state, including after a successful local save. Keep restore/discard, checking/error, stale/pending and online-only warnings visible. No changes to persistence, API calls or business state.
+- Scoped ESLint and diff whitespace checks passed. One render condition changed; no new test or live browser run. GitNexus does not yet index the new component; direct caller search was used. Not committed/pushed.
 
 ## 2026-12-07 — Fix review findings F1/F2
 

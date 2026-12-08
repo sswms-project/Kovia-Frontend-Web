@@ -153,6 +153,8 @@ export const queryKeys = {
       ['warehouses', 'detail', id, 'barcode', type, locationId] as const,
   },
   inventory: {
+    quickSearch: (scope: string, params: object) =>
+      ['inventory', 'quick-search', scope, params] as const,
     lowStockAlerts: (scope: string, kind: string, params: object | string) =>
       ['inventory', 'low-stock-alerts', scope, kind, params] as const,
     all: ['inventory'] as const,

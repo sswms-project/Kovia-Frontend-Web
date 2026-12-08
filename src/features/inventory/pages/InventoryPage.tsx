@@ -38,26 +38,51 @@ import { formatInventoryLocation } from '../utils/inventory-format'
 export default function InventoryPage({
   initialWarehouseId,
   initialProductId,
-}: { readonly initialWarehouseId?: string; readonly initialProductId?: string } = {}) {
-  const [searchText, setSearchText] = useInventoryFilter<string>('InventoryPage.searchText', '')
+  initialSearchTerm,
+}: {
+  readonly initialWarehouseId?: string
+  readonly initialProductId?: string
+  readonly initialSearchTerm?: string
+} = {}) {
+  const hasEntryFilters =
+    initialWarehouseId !== undefined ||
+    initialProductId !== undefined ||
+    initialSearchTerm !== undefined
+  const entrySearchTerm = initialProductId ? '' : (initialSearchTerm?.trim() ?? '')
+  const [entryApplied, setEntryApplied] = useState(!hasEntryFilters)
+  const [searchText, setSearchText] = useInventoryFilter<string>(
+    'InventoryPage.searchText',
+    entrySearchTerm
+  )
   const [warehouseId, setWarehouseId] = useInventoryFilter('warehouse', initialWarehouseId ?? '')
   const [productId, setProductId] = useInventoryFilter(
     'InventoryPage.productId',
     initialProductId ?? ''
   )
   const [slotId, setSlotId] = useInventoryFilter<string>('InventoryPage.slotId', '')
-  useEffect(() => {
-    if (initialWarehouseId) setWarehouseId(initialWarehouseId)
-    if (initialProductId) setProductId(initialProductId)
-    if (initialWarehouseId || initialProductId) {
-      setSearchText('')
-      setSlotId('')
-    }
-  }, [initialProductId, initialWarehouseId, setProductId, setSearchText, setSlotId, setWarehouseId])
   const [showDepleted, setShowDepleted] = useInventoryFilter<boolean>(
     'InventoryPage.showDepleted',
     false
   )
+  useEffect(() => {
+    if (hasEntryFilters) {
+      setWarehouseId(initialWarehouseId ?? '')
+      setProductId(initialProductId ?? '')
+      setSearchText(entrySearchTerm)
+      setSlotId('')
+      setShowDepleted(false)
+    }
+  }, [
+    hasEntryFilters,
+    initialProductId,
+    initialWarehouseId,
+    entrySearchTerm,
+    setProductId,
+    setSearchText,
+    setSlotId,
+    setWarehouseId,
+    setShowDepleted,
+  ])
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [damagedStock, setDamagedStock] = useState<InventoryStock | null>(null)
@@ -74,7 +99,16 @@ export default function InventoryPage({
     resolver: zodResolver(reportDamagedStockSchema),
     defaultValues: { reportMode: 'Confirmed', quantity: 1, reason: '' },
   })
-  const debouncedSearchText = useDebouncedValue(searchText, 350)
+  const debouncedSearchText = useDebouncedValue(entryApplied ? searchText : entrySearchTerm, 350)
+  const entryReady =
+    entryApplied ||
+    (warehouseId === (initialWarehouseId ?? '') &&
+      productId === (initialProductId ?? '') &&
+      searchText === entrySearchTerm &&
+      debouncedSearchText === entrySearchTerm &&
+      !slotId &&
+      !showDepleted)
+  if (!entryApplied && entryReady) setEntryApplied(true)
   const inventoryParams = useMemo(
     () =>
       buildInventoryQuery(
@@ -84,26 +118,28 @@ export default function InventoryPage({
       ),
     [debouncedSearchText, page, pageSize, productId, slotId, warehouseId, showDepleted]
   )
-  const inventoryQuery = useInventoryQuery(inventoryParams)
+  const inventoryQuery = useInventoryQuery(inventoryParams, entryReady)
   const canExport = Boolean(
     meQuery.data?.permissions.includes(P.INVENTORY_VIEW) &&
     meQuery.data?.permissions.includes(P.LISTS_EXPORT)
   )
   const exportMutation = useInventoryExport(canExport)
   const exportFilters = inventoryExportSchema.safeParse(inventoryParams)
-  const exportDisabledReason = inventoryQuery.isFetching
-    ? 'Đợi danh sách tải xong trước khi xuất.'
-    : inventoryQuery.isError || !inventoryQuery.data
-      ? 'Tải lại danh sách thành công trước khi xuất.'
-      : searchText.trim() !== debouncedSearchText.trim()
-        ? 'Đợi áp dụng từ khóa tìm kiếm trước khi xuất.'
-        : !exportFilters.success
-          ? (exportFilters.error.issues[0]?.message ?? 'Bộ lọc chưa hợp lệ.')
-          : inventoryQuery.data.totalCount === 0
-            ? 'Không có dữ liệu phù hợp để xuất.'
-            : inventoryQuery.data.totalCount > 10000
-              ? 'Danh sách vượt 10.000 dòng. Thu hẹp bộ lọc để xuất đầy đủ.'
-              : undefined
+  const exportDisabledReason = !entryReady
+    ? 'Đợi áp dụng bộ lọc trước khi xuất.'
+    : inventoryQuery.isFetching
+      ? 'Đợi danh sách tải xong trước khi xuất.'
+      : inventoryQuery.isError || !inventoryQuery.data
+        ? 'Tải lại danh sách thành công trước khi xuất.'
+        : searchText.trim() !== debouncedSearchText.trim()
+          ? 'Đợi áp dụng từ khóa tìm kiếm trước khi xuất.'
+          : !exportFilters.success
+            ? (exportFilters.error.issues[0]?.message ?? 'Bộ lọc chưa hợp lệ.')
+            : inventoryQuery.data.totalCount === 0
+              ? 'Không có dữ liệu phù hợp để xuất.'
+              : inventoryQuery.data.totalCount > 10000
+                ? 'Danh sách vượt 10.000 dòng. Thu hẹp bộ lọc để xuất đầy đủ.'
+                : undefined
   const warehousesQuery = useInventoryWarehouseOptionsQuery()
   const productsQuery = useProductOptionsQuery({ pageNumber: 1, pageSize: 100, status: 'Active' })
   const slotsQuery = useInventorySlotOptionsQuery(warehouseId)
@@ -253,8 +289,8 @@ export default function InventoryPage({
           ) : null
         }
         permissions={meQuery.data?.permissions ?? []}
-        items={inventoryQuery.data?.items ?? []}
-        totalCount={inventoryQuery.data?.totalCount ?? 0}
+        items={entryReady ? (inventoryQuery.data?.items ?? []) : []}
+        totalCount={entryReady ? (inventoryQuery.data?.totalCount ?? 0) : 0}
         page={page}
         pageSize={pageSize}
         searchText={searchText}
@@ -266,7 +302,7 @@ export default function InventoryPage({
         productOptions={productOptions}
         slotOptions={slotOptions}
         snapshotAt={inventoryQuery.data?.snapshotAt ?? null}
-        isLoading={inventoryQuery.isLoading}
+        isLoading={!entryReady || inventoryQuery.isLoading}
         isFetching={inventoryQuery.isFetching}
         isError={inventoryQuery.isError}
         areFiltersLoading={warehousesQuery.isLoading || productsQuery.isLoading}

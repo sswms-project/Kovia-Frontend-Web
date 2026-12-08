@@ -170,6 +170,8 @@ export const API_ENDPOINTS = {
     review: (id: string) => `/inventory-anomalies/${id}/review`,
   },
   inventory: {
+    quickSearch: '/inventory/quick-search',
+    quickSearchWarehouses: '/inventory/quick-search/warehouses',
     lowStockAlerts: '/inventory/low-stock-alerts',
     list: '/inventory',
     exportExcel: '/inventory/export',
