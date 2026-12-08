@@ -13,6 +13,7 @@ export interface InventoryQuickSearchItem {
   reservedQuantity: number
   holdQuantity: number
   availableQuantity: number
+  imageUrl: string | null
 }
 export interface InventoryQuickSearchResponse {
   items: InventoryQuickSearchItem[]

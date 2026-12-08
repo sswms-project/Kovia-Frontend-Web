@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { ProductThumbnail } from './ProductThumbnail'
-import { productThumbnailUrl } from '../../utils/product-thumbnail'
+import { productThumbnailUrl } from './product-thumbnail'
 
 afterEach(cleanup)
 const original = 'https://res.cloudinary.com/kovia/image/upload/v123/products/a.jpg'

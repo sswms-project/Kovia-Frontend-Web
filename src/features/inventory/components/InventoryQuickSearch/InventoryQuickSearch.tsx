@@ -2,18 +2,20 @@
 
 import { useId, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Search, X } from 'lucide-react'
+import { PackageSearch, Search, SearchX, Warehouse, X, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyMedia } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { Skeleton } from '@/components/ui/skeleton'
 import { APP_ROUTES } from '@/routes/app-routes'
 import { P } from '@/config/permissionCodes'
 import { useMeQuery } from '@/features/auth/hooks/use-auth'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
-import { WarehouseLocationMapButton } from '@/features/warehouse/components/WarehouseLocationMap'
 import { useInventoryQuickSearch } from '../../hooks/use-inventory-quick-search'
 import { inventoryQuickSearchTermSchema } from '../../schemas/inventory-quick-search.schema'
+import { InventoryQuickSearchResult } from './InventoryQuickSearchResult'
 import { ErrorState } from '@/components/ErrorState'
 import { getApiErrorMessage, isApiErrorResponse } from '@/lib/api-error'
 
@@ -74,8 +76,6 @@ function QuickSearchSession({
     !warehouses.isError &&
     !results.isFetching &&
     results.isSuccess
-  const number = (value: number, precision: number) =>
-    value.toLocaleString('vi-VN', { maximumFractionDigits: precision })
   const canNavigate =
     open &&
     validation.success &&
@@ -156,7 +156,7 @@ function QuickSearchSession({
         id={`${titleId}-popup`}
         aria-labelledby={titleId}
         align="end"
-        className="bg-surface-container-lowest text-on-surface border-outline-variant max-h-(--radix-popover-content-available-height) w-[min(42rem,calc(100vw-1rem))] gap-3 overflow-y-auto border p-3"
+        className="bg-surface-container-lowest text-on-surface border-outline-variant max-h-(--radix-popover-content-available-height) w-[min(36rem,calc(100vw-1rem))] gap-0 overflow-y-auto border p-0 shadow-xl"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           if (mobileInput.current?.getClientRects().length) mobileInput.current.focus()
@@ -170,143 +170,132 @@ function QuickSearchSession({
             event.preventDefault()
         }}
       >
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-          <strong id={titleId}>Tìm nhanh hàng hóa</strong>
-          <NativeSelect
-            className="order-3 col-span-2 w-full min-w-0 sm:order-2 sm:col-span-1 sm:max-w-80 sm:justify-self-end"
-            aria-label="Kho tìm kiếm"
-            value={effectiveWarehouseId}
+        <div className="bg-surface-container-low border-outline-variant space-y-3 border-b p-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="bg-primary-container text-on-primary-container flex size-8 shrink-0 items-center justify-center rounded-full">
+                <PackageSearch className="size-4" aria-hidden="true" />
+              </span>
+              <strong id={titleId} className="text-sm">
+                Tìm nhanh hàng hóa
+              </strong>
+            </div>
+            <NativeSelect
+              className="order-3 col-span-2 w-full min-w-0 sm:order-2 sm:col-span-1 sm:max-w-72 sm:justify-self-end"
+              aria-label="Kho tìm kiếm"
+              value={effectiveWarehouseId}
+              onChange={(event) => {
+                setWarehouseId(event.target.value)
+                setWarehouseNotice(false)
+                setPage(1)
+              }}
+            >
+              <NativeSelectOption value="">Tất cả kho được phép truy cập</NativeSelectOption>
+              {warehouses.data?.map((w) => (
+                <NativeSelectOption key={w.id} value={w.id}>
+                  {w.warehouseCode} · {w.warehouseName}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Đóng tìm kiếm"
+              className="order-2 sm:order-3"
+              onClick={() => setOpen(false)}
+            >
+              <X />
+            </Button>
+          </div>
+          <Input
+            name="searchTerm"
+            autoComplete="off"
+            spellCheck={false}
+            ref={mobileInput}
+            aria-label="Từ khóa tìm hàng hóa"
+            placeholder="Tên, SKU hoặc barcode…"
+            value={text}
+            maxLength={255}
+            className="bg-surface-container-lowest lg:hidden"
             onChange={(event) => {
-              setWarehouseId(event.target.value)
-              setWarehouseNotice(false)
+              setText(event.target.value)
               setPage(1)
             }}
-          >
-            <NativeSelectOption value="">Tất cả kho được phép truy cập</NativeSelectOption>
-            {warehouses.data?.map((w) => (
-              <NativeSelectOption key={w.id} value={w.id}>
-                {w.warehouseCode} · {w.warehouseName}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Đóng tìm kiếm"
-            className="order-2 sm:order-3"
-            onClick={() => setOpen(false)}
-          >
-            <X />
-          </Button>
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') submit()
+            }}
+          />
         </div>
-        <Input
-          name="searchTerm"
-          autoComplete="off"
-          spellCheck={false}
-          ref={mobileInput}
-          aria-label="Từ khóa tìm hàng hóa"
-          placeholder="Tên, SKU hoặc barcode…"
-          value={text}
-          maxLength={255}
-          className="lg:hidden"
-          onChange={(event) => {
-            setText(event.target.value)
-            setPage(1)
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') submit()
-          }}
-        />
 
         {warehouseNotice && (
-          <p role="status">
+          <p role="status" className="bg-warning-container text-on-warning-container px-3 py-2">
             Kho đã chọn không còn trong danh sách khả dụng. Đã chuyển sang tất cả kho được phép truy
             cập.
           </p>
         )}
         {validationError ? (
-          <p role="alert">{validationError}</p>
+          <p role="alert" className="text-error p-3">
+            {validationError}
+          </p>
         ) : error ? (
-          <ErrorState
-            error={error}
-            variant="inline"
-            description={getApiErrorMessage(error)}
-            onRetry={
-              retryable
-                ? () => {
-                    if (warehouses.isError) void warehouses.refetch()
-                    else void results.refetch()
-                  }
-                : undefined
-            }
-          />
+          <div className="p-3">
+            <ErrorState
+              error={error}
+              variant="inline"
+              description={getApiErrorMessage(error)}
+              onRetry={
+                retryable
+                  ? () => {
+                      if (warehouses.isError) void warehouses.refetch()
+                      else void results.refetch()
+                    }
+                  : undefined
+              }
+            />
+          </div>
         ) : warehouses.isFetching || (term && (!current || results.isFetching)) ? (
-          <p role="status">Đang tìm kiếm…</p>
-        ) : warehouses.isSuccess && !warehouses.data.length ? (
-          <p>Bạn chưa có kho được phép truy cập.</p>
-        ) : !term ? (
-          <p>Nhập ít nhất 2 ký tự để xem gợi ý. Nhấn Enter để xem kết quả trong tồn kho.</p>
-        ) : visible && !results.data.items.length ? (
-          <p>Không có vị trí còn tồn phù hợp với từ khóa và phạm vi kho.</p>
-        ) : null}
-        <div className="max-h-[55dvh] space-y-2 overflow-y-auto">
-          {visible &&
-            results.data.items.map((item) => (
-              <div
-                key={`${item.productId}:${item.warehouseId}:${item.slotId}:${item.unitId}`}
-                className="border-outline-variant space-y-1 border p-3"
-              >
-                <strong>
-                  <Link
-                    href={{
-                      pathname: APP_ROUTES.inventory,
-                      query: { productId: item.productId, warehouseId: item.warehouseId },
-                    }}
-                    prefetch={false}
-                    className="hover:underline"
-                    onNavigate={() => setOpen(false)}
-                  >
-                    {item.sku} · {item.productName}
-                  </Link>
-                </strong>
-                <p>
-                  {item.warehouseName} · {item.locationLabel}
-                </p>
-                <p>
-                  Tồn thực tế: {number(item.quantityOnHand, item.quantityPrecision)} · Khả dụng:{' '}
-                  {number(item.availableQuantity, item.quantityPrecision)} {item.unitName}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button asChild size="sm" variant="outline" className="h-10 sm:h-8">
-                    <Link
-                      href={{
-                        pathname: APP_ROUTES.inventory,
-                        query: { productId: item.productId, warehouseId: item.warehouseId },
-                      }}
-                      prefetch={false}
-                      onNavigate={() => setOpen(false)}
-                    >
-                      Xem trong tồn kho
-                    </Link>
-                  </Button>
-                  <WarehouseLocationMapButton
-                    className="mt-0"
-                    warehouseId={item.warehouseId}
-                    warehouseName={item.warehouseName}
-                    slotId={item.slotId}
-                    locationLabel={item.locationLabel}
-                    productLabel={`${item.sku} · ${item.productName}`}
-                    canView={canViewMap}
-                    accessScope={scope}
-                    sourceVersion={results.data.snapshotAt}
-                    ready={visible}
-                  />
+          <div className="space-y-2 p-3">
+            <p role="status" className="text-on-surface-variant">
+              Đang tìm kiếm…
+            </p>
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="flex gap-3" aria-hidden="true">
+                <Skeleton className="size-16 shrink-0 sm:size-20" />
+                <div className="flex-1 space-y-2 py-1">
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-3 w-1/2" />
+                  <Skeleton className="h-3 w-1/3" />
                 </div>
               </div>
             ))}
-        </div>
-        {visible && (
-          <div className="flex items-center justify-between gap-2">
+          </div>
+        ) : warehouses.isSuccess && !warehouses.data.length ? (
+          <QuickSearchHint icon={Warehouse}>Bạn chưa có kho được phép truy cập.</QuickSearchHint>
+        ) : !term ? (
+          <QuickSearchHint icon={Search}>
+            Nhập ít nhất 2 ký tự để xem gợi ý. Nhấn Enter để xem kết quả trong tồn kho.
+          </QuickSearchHint>
+        ) : visible && !results.data.items.length ? (
+          <QuickSearchHint icon={SearchX}>
+            Không có vị trí còn tồn phù hợp với từ khóa và phạm vi kho.
+          </QuickSearchHint>
+        ) : null}
+        {visible && results.data.items.length > 0 && (
+          <ul className="max-h-[55dvh] min-h-0 space-y-2 overflow-y-auto p-3">
+            {results.data.items.map((item) => (
+              <InventoryQuickSearchResult
+                key={`${item.productId}:${item.warehouseId}:${item.slotId}:${item.unitId}`}
+                item={item}
+                accessScope={scope}
+                snapshotAt={results.data.snapshotAt}
+                canViewMap={canViewMap}
+                onNavigate={() => setOpen(false)}
+              />
+            ))}
+          </ul>
+        )}
+        {visible && (page > 1 || results.data.hasMore) && (
+          <div className="border-outline-variant flex items-center justify-between gap-2 border-t p-3">
             <Button
               variant="outline"
               size="sm"
@@ -315,7 +304,7 @@ function QuickSearchSession({
             >
               Trước
             </Button>
-            <span>Trang {page}</span>
+            <span className="text-on-surface-variant">Trang {page}</span>
             <Button
               variant="outline"
               size="sm"
@@ -328,5 +317,25 @@ function QuickSearchSession({
         )}
       </PopoverContent>
     </Popover>
+  )
+}
+
+function QuickSearchHint({
+  icon: Icon,
+  children,
+}: {
+  readonly icon: LucideIcon
+  readonly children: string
+}) {
+  return (
+    <Empty className="flex-none gap-2 px-6 py-8">
+      <EmptyMedia
+        variant="icon"
+        className="bg-primary-container text-on-primary-container mb-0 size-11 rounded-full"
+      >
+        <Icon className="size-5" aria-hidden="true" />
+      </EmptyMedia>
+      <EmptyDescription className="text-on-surface-variant max-w-xs">{children}</EmptyDescription>
+    </Empty>
   )
 }

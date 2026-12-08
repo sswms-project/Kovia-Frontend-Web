@@ -1,7 +1,7 @@
 import { Eye, Pencil } from 'lucide-react'
 import { ClickableTableRow } from '@/components/operations/ClickableTableRow'
 import { Button } from '@/components/ui/button'
-import { ProductThumbnail } from './ProductThumbnail'
+import { ProductThumbnail } from '@/components/ProductThumbnail'
 import {
   Table,
   TableBody,

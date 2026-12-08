@@ -3,19 +3,21 @@
 import Image from 'next/image'
 import { useState } from 'react'
 import { ImageIcon } from 'lucide-react'
-import { productThumbnailUrl } from '../../utils/product-thumbnail'
+import { cn } from '@/lib/utils'
+import { productThumbnailUrl } from './product-thumbnail'
 
 interface ProductThumbnailProps {
   readonly imageUrl: string | null
   readonly productName: string
+  readonly className?: string
 }
 
-export function ProductThumbnail({ imageUrl, productName }: ProductThumbnailProps) {
+export function ProductThumbnail({ imageUrl, productName, className }: ProductThumbnailProps) {
   const [failure, setFailure] = useState<'none' | 'thumbnail' | 'original'>('none')
   const thumbnail = imageUrl ? productThumbnailUrl(imageUrl) : null
   const source = failure === 'thumbnail' ? imageUrl : thumbnail
   return (
-    <div className="bg-muted/20 relative size-12 shrink-0 overflow-hidden border">
+    <div className={cn('bg-muted/20 relative size-12 shrink-0 overflow-hidden border', className)}>
       {source && failure !== 'original' ? (
         <Image
           src={source}
