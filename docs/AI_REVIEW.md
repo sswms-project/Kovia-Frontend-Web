@@ -1,3 +1,9 @@
+## 2026-12-08 — Product list thumbnail delivery
+
+- Added the leading image column with a fixed 48px frame and contain fit. Replaced Avatar preload with Next Image using unoptimized CDN delivery, native lazy loading and async decoding.
+- Unsigned/versioned Cloudinary upload URLs request a maximum 96px thumbnail after existing transformations, with automatic format/quality. Other providers, signed URLs and query tokens are preserved. If a thumbnail fails, try the original once; then keep the fixed-frame accessible fallback. Key image state by URL so updated products do not inherit an old failure.
+- Validation: 11 targeted tests passed; scoped ESLint, production TypeScript and diff check passed. Browser fixture with actual component confirms 48x48 frames and identical row heights for landscape/portrait/missing/broken images; lazy/async attributes present. No deployed-data read/write, BE changes, commit or push. Native lazy thresholds are browser-controlled; no precise network-byte reduction is claimed.
+
 ## 2026-12-08 — Search query simplification and header inventory navigation
 
 State: READY_FOR_FINAL_REVIEW. Implementer: Codex. This entry supersedes the UNION implementation/performance status below; it does not claim independent review or production performance acceptance.
