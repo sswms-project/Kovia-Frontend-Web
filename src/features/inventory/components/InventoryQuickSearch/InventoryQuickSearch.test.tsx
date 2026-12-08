@@ -69,6 +69,7 @@ const item = {
   reservedQuantity: 3,
   holdQuantity: 5,
   availableQuantity: 7,
+  imageUrl: null,
 }
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
