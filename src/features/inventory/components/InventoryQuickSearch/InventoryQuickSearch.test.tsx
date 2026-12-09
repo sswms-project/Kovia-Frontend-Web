@@ -248,3 +248,47 @@ it('lets an existing document click guard block Enter navigation', async () => {
   expect(navigation.push).not.toHaveBeenCalled()
   expect(screen.getByText('BH-002 · Kính bảo hộ')).toBeInTheDocument()
 })
+
+it('opens scanning directly, loads warehouses and only submits a manual barcode once', async () => {
+  const response = await inventoryQuickSearchService.search({
+    searchTerm: 'seed',
+    pageNumber: 1,
+    pageSize: 10,
+  })
+  vi.mocked(inventoryQuickSearchService.search).mockClear()
+  vi.mocked(inventoryQuickSearchService.search).mockResolvedValue({
+    ...response,
+    exactBarcodeApplied: true,
+  })
+  mount()
+  fireEvent.click(screen.getByRole('button', { name: 'Quét mã vạch hàng hóa' }))
+  await screen.findByRole('option', { name: 'DN · Đà Nẵng' })
+  fireEvent.click(screen.getByRole('button', { name: 'Nhập mã thủ công' }))
+  fireEvent.change(screen.getByLabelText('Mã vạch cần tra cứu'), { target: { value: '001234' } })
+  expect(inventoryQuickSearchService.search).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Tra cứu' }))
+  await screen.findByText('BH-002 · Kính bảo hộ')
+  await waitFor(() => expect(screen.getByText('Tìm nhanh hàng hóa')).toHaveFocus())
+  expect(screen.getByLabelText('Từ khóa tìm hàng hóa')).not.toHaveFocus()
+  expect(inventoryQuickSearchService.search).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole('link', { name: 'Tìm hàng hóa' })).not.toBeInTheDocument()
+  const exactSearch = screen.getByRole('button', { name: 'Tìm hàng hóa' })
+  expect(exactSearch).not.toHaveAttribute('href')
+  fireEvent.click(exactSearch)
+  expect(navigation.push).not.toHaveBeenCalled()
+  expect(inventoryQuickSearchService.search).toHaveBeenCalledWith(
+    expect.objectContaining({ searchTerm: '001234', exactBarcode: true }),
+    expect.any(AbortSignal)
+  )
+})
+
+it('rejects an old backend response instead of displaying fuzzy results after scanning', async () => {
+  mount()
+  fireEvent.click(screen.getByRole('button', { name: 'Quét mã vạch hàng hóa' }))
+  await screen.findByRole('option', { name: 'DN · Đà Nẵng' })
+  fireEvent.click(screen.getByRole('button', { name: 'Nhập mã thủ công' }))
+  fireEvent.change(screen.getByLabelText('Mã vạch cần tra cứu'), { target: { value: 'x' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Tra cứu' }))
+  await screen.findByText(/Phiên bản API hiện tại chưa hỗ trợ/)
+  expect(screen.queryByText('BH-002 · Kính bảo hộ')).not.toBeInTheDocument()
+})

@@ -19,5 +19,6 @@ export interface InventoryQuickSearchResponse {
   pageNumber: number
   pageSize: number
   hasMore: boolean
+  exactBarcodeApplied?: boolean
   snapshotAt: string
 }
