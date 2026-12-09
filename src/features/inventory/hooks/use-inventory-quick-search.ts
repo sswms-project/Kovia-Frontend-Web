@@ -9,7 +9,9 @@ export function useInventoryQuickSearch(
   searchTerm: string,
   warehouseId: string,
   pageNumber: number,
-  enabled: boolean
+  enabled: boolean,
+  exactBarcode = false,
+  resultsEnabled = enabled
 ) {
   const client = useQueryClient()
   useEffect(() => {
@@ -31,19 +33,30 @@ export function useInventoryQuickSearch(
     !warehouses.isFetching &&
     !!warehouseId &&
     !warehouses.data.some((warehouse) => warehouse.id === warehouseId)
-  const effectiveWarehouseId = warehouseUnavailable ? '' : warehouseId
+  const effectiveWarehouseId = warehouseUnavailable && !exactBarcode ? '' : warehouseId
   const params = {
     searchTerm,
+    exactBarcode,
     ...(effectiveWarehouseId ? { warehouseId: effectiveWarehouseId } : {}),
     pageNumber: warehouseUnavailable ? 1 : pageNumber,
     pageSize: 10,
   }
   const results = useQuery({
     queryKey: queryKeys.inventory.quickSearch(scope, params),
-    queryFn: ({ signal }) => inventoryQuickSearchService.search(params, signal),
+    queryFn: async ({ signal }) => {
+      const result = await inventoryQuickSearchService.search(params, signal)
+      if (exactBarcode && result.exactBarcodeApplied !== true)
+        throw new Error(
+          'Phiên bản API hiện tại chưa hỗ trợ tra mã chính xác. Vui lòng dùng tìm kiếm thông thường.'
+        )
+      return result
+    },
     enabled:
-      enabled &&
-      inventoryQuickSearchTermSchema.safeParse(searchTerm).success &&
+      resultsEnabled &&
+      (!exactBarcode || !warehouseUnavailable) &&
+      (exactBarcode
+        ? searchTerm.trim().length > 0 && searchTerm.length <= 255
+        : inventoryQuickSearchTermSchema.safeParse(searchTerm).success) &&
       warehouses.isSuccess &&
       !warehouses.isFetching &&
       warehouses.data.length > 0,

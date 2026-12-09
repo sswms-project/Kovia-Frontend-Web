@@ -6,7 +6,13 @@ import type { InventoryQuickSearchResponse } from '../types/inventory-quick-sear
 
 export const inventoryQuickSearchService = {
   async search(
-    params: { searchTerm: string; warehouseId?: string; pageNumber: number; pageSize: number },
+    params: {
+      searchTerm: string
+      warehouseId?: string
+      pageNumber: number
+      pageSize: number
+      exactBarcode?: boolean
+    },
     signal?: AbortSignal
   ) {
     const response = await axiosClient.get<ApiResponse<InventoryQuickSearchResponse>>(
