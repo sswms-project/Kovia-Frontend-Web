@@ -26,7 +26,7 @@ export function UnsavedChangesDialog({
 }: UnsavedChangesDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent size="lg">
         <AlertDialogHeader>
           <AlertDialogTitle>Bỏ các thay đổi chưa lưu?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -35,7 +35,7 @@ export function UnsavedChangesDialog({
               : 'Thông tin vừa nhập sẽ không được lưu. Bạn có thể tiếp tục chỉnh sửa hoặc xác nhận rời form.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
+        <AlertDialogFooter className="sm:flex-wrap">
           <AlertDialogCancel>Tiếp tục chỉnh sửa</AlertDialogCancel>
           {onKeep && (
             <AlertDialogAction onClick={onKeep}>Giữ nội dung và rời form</AlertDialogAction>
