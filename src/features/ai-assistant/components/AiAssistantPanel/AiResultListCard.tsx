@@ -5,18 +5,20 @@ import { flushSync } from 'react-dom'
 import type { Route } from 'next'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { AiCard, AiResultListItem } from '../../types/ai-assistant.types'
 import { formatAiAsOf } from '../../utils/ai-assistant-format'
 import { isAiAppPath } from '../../utils/ai-assistant-links'
+import { isAiOverdueMeta, resolveAiResultStatus } from '../../utils/ai-status-tone'
+import { AiStatusBadge } from './AiStatusBadge'
 
 /** Enough to answer "what matters most" without pushing the conversation off screen. */
 const RESULT_LIST_INITIAL_COUNT = 5
 const RESULT_LIST_PAGE_SIZE = 10
 
 function ResultRowBody({ item }: { readonly item: AiResultListItem }) {
+  const status = item.status ? resolveAiResultStatus(item.status) : null
   return (
     <>
       <span className="min-w-0 flex-1">
@@ -27,11 +29,18 @@ function ResultRowBody({ item }: { readonly item: AiResultListItem }) {
           <span className="text-muted-foreground line-clamp-2 block text-xs">{item.subtitle}</span>
         ) : null}
       </span>
-      {item.status || item.meta ? (
+      {status || item.meta ? (
         <span className="flex max-w-[45%] shrink-0 flex-col items-end gap-0.5">
-          {item.status ? <Badge variant="outline">{item.status}</Badge> : null}
+          {status ? <AiStatusBadge tone={status.tone}>{status.label}</AiStatusBadge> : null}
           {item.meta ? (
-            <span className="text-muted-foreground text-right text-xs [overflow-wrap:anywhere]">
+            <span
+              className={cn(
+                'text-right text-xs [overflow-wrap:anywhere]',
+                isAiOverdueMeta(item.meta)
+                  ? 'text-destructive font-medium'
+                  : 'text-muted-foreground'
+              )}
+            >
               {item.meta}
             </span>
           ) : null}
