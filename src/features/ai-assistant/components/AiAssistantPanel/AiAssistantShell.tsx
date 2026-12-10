@@ -98,7 +98,7 @@ export function AiAssistantShell({ children }: AiAssistantShellProps) {
         onKeyDown={handleKeyDown}
         style={layout.width === null ? undefined : { width: layout.width }}
         className={cn(
-          'bg-background fixed right-0 bottom-0 z-40 flex flex-col border-l print:hidden',
+          'bg-card fixed right-0 bottom-0 z-40 flex flex-col border-l print:hidden',
           // Docked: below the app header (h-14), beside the page that made room for it; the header and the
           // sidebar never move. Overlay and full screen cover the whole viewport.
           isDocked ? 'top-14' : 'top-0',
