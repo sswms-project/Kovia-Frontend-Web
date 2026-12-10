@@ -4,6 +4,7 @@ import type { ApiResponse } from '@/types/api'
 import type {
   CategoryResponse,
   ConfigureStockPolicyRequest,
+  CorrectProductLotDatesRequest,
   CreateProductUnitConversionRequest,
   CreateProductWithConversionsRequest,
   ImportProductsRequest,
@@ -164,14 +165,25 @@ export const productService = {
       .get<ApiResponse<ProductLotImpact>>(API_ENDPOINTS.products.lotImpact(productId, lotId))
       .then((r) => r.data),
 
-  blockProductLot: (productId: string, lotId: string, reason: string) =>
+  correctProductLotDates: (
+    productId: string,
+    lotId: string,
+    request: CorrectProductLotDatesRequest
+  ) =>
     axiosClient
-      .post<ApiResponse<unknown>>(API_ENDPOINTS.products.blockLot(productId, lotId), { reason })
+      .patch<ApiResponse<unknown>>(API_ENDPOINTS.products.lotDates(productId, lotId), request)
       .then((r) => r.data),
 
-  unlockProductLot: (productId: string, lotId: string, reason: string) =>
+  updateProductLotStatus: (
+    productId: string,
+    lotId: string,
+    status: 'Active' | 'Blocked',
+    reason: string
+  ) =>
     axiosClient
-      .post<ApiResponse<unknown>>(API_ENDPOINTS.products.unlockLot(productId, lotId), { reason })
+      .patch<
+        ApiResponse<unknown>
+      >(API_ENDPOINTS.products.lotStatus(productId, lotId), { status, reason })
       .then((r) => r.data),
 
   generateBarcode: (id: string) =>

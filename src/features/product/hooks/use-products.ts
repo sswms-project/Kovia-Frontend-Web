@@ -7,6 +7,7 @@ import { productService } from '../services/product.service'
 import type {
   CategoryResponse,
   ConfigureStockPolicyRequest,
+  CorrectProductLotDatesRequest,
   CreateProductUnitConversionRequest,
   CreateProductWithConversionsRequest,
   ImportProductsRequest,
@@ -279,10 +280,27 @@ export function useProductLotImpactQuery(id: string, lotId: string | null) {
   })
 }
 
+export function useCorrectProductLotDatesMutation(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation<
+    unknown,
+    ApiErrorResponse,
+    { lotId: string; request: CorrectProductLotDatesRequest }
+  >({
+    mutationFn: ({ lotId, request }) => productService.correctProductLotDates(id, lotId, request),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: [...queryKeys.products.detail(id), 'lots'],
+      }),
+    onError: (error) => logger.error(formatApiError(error)),
+  })
+}
+
 export function useBlockProductLotMutation(id: string) {
   const queryClient = useQueryClient()
   return useMutation<unknown, ApiErrorResponse, { lotId: string; reason: string }>({
-    mutationFn: ({ lotId, reason }) => productService.blockProductLot(id, lotId, reason),
+    mutationFn: ({ lotId, reason }) =>
+      productService.updateProductLotStatus(id, lotId, 'Blocked', reason),
     onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: [...queryKeys.products.detail(id), 'lots'],
@@ -294,7 +312,8 @@ export function useBlockProductLotMutation(id: string) {
 export function useUnlockProductLotMutation(id: string) {
   const queryClient = useQueryClient()
   return useMutation<unknown, ApiErrorResponse, { lotId: string; reason: string }>({
-    mutationFn: ({ lotId, reason }) => productService.unlockProductLot(id, lotId, reason),
+    mutationFn: ({ lotId, reason }) =>
+      productService.updateProductLotStatus(id, lotId, 'Active', reason),
     onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: [...queryKeys.products.detail(id), 'lots'],

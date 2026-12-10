@@ -28,7 +28,14 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import type { WarehouseResponse } from '@/types/warehouse'
-import type { ProductLot, ProductLotImpact, ProductLotStatus } from '../../types/product.types'
+import type {
+  CorrectProductLotDatesRequest,
+  ProductLot,
+  ProductLotImpact,
+  ProductLotStatus,
+} from '../../types/product.types'
+import { CorrectLotDatesDialog } from './CorrectLotDatesDialog'
+import { ProductLotImpactSection } from './ProductLotImpactSection'
 
 interface ProductLotsPanelProps {
   readonly lots: readonly ProductLot[]
@@ -41,9 +48,16 @@ interface ProductLotsPanelProps {
   readonly isError: boolean
   readonly impact: ProductLotImpact | null
   readonly isImpactLoading: boolean
+  readonly isImpactError: boolean
   readonly isUpdating: boolean
   readonly canBlock: boolean
   readonly canUnlock: boolean
+  readonly canCorrectDates: boolean
+  readonly isCorrectingDates: boolean
+  readonly onCorrectDates: (
+    lot: ProductLot,
+    request: CorrectProductLotDatesRequest
+  ) => Promise<boolean>
   readonly onWarehouseChange: (value: string) => void
   readonly onStatusChange: (value: ProductLotStatus | '') => void
   readonly onOnlyAvailableChange: (value: boolean) => void
@@ -76,6 +90,7 @@ function formatLotDate(value: string | null): string {
 export function ProductLotsPanel(props: ProductLotsPanelProps) {
   const [actionLot, setActionLot] = useState<ProductLot | null>(null)
   const [reason, setReason] = useState('')
+  const [dateLot, setDateLot] = useState<ProductLot | null>(null)
   const isUnlocking = actionLot?.status === 'Blocked'
   const canSubmit = reason.trim().length > 0 && !props.isUpdating
 
@@ -201,6 +216,16 @@ export function ProductLotsPanel(props: ProductLotsPanelProps) {
                         >
                           Ảnh hưởng
                         </Button>
+                        {props.canCorrectDates ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setDateLot(lot)}
+                          >
+                            Sửa ngày
+                          </Button>
+                        ) : null}
                         {lot.status === 'Active' && props.canBlock ? (
                           <Button
                             type="button"
@@ -232,59 +257,23 @@ export function ProductLotsPanel(props: ProductLotsPanelProps) {
             </Table>
           )}
           {props.isImpactLoading ? <Skeleton className="h-24 w-full" /> : null}
-          {props.impact ? (
-            <section className="bg-muted/30 space-y-3 border p-4">
-              <div>
-                <h3 className="text-sm font-semibold">
-                  Lot Impact Summary · {props.impact.lotNumber}
-                </h3>
-                <p className="text-muted-foreground text-xs">
-                  Tồn và đơn đang ảnh hưởng được dùng để quyết định thay lô hoặc tạm dừng giao hàng.
-                </p>
-              </div>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Kho</TableHead>
-                    <TableHead className="text-right">Tồn</TableHead>
-                    <TableHead className="text-right">Đang giữ</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {props.impact.warehouses.map((warehouse) => (
-                    <TableRow key={warehouse.warehouseId}>
-                      <TableCell>{warehouse.warehouseName}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {lotQuantityFormatter.format(warehouse.quantityOnHand)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {lotQuantityFormatter.format(warehouse.reservedQuantity)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              <div>
-                <p className="text-xs font-semibold">Đơn đang bị ảnh hưởng</p>
-                {props.impact.affectedOrders.length === 0 ? (
-                  <p className="text-muted-foreground mt-1 text-xs">Không có đơn chưa hoàn tất.</p>
-                ) : (
-                  <ul className="mt-1 space-y-1 text-xs">
-                    {props.impact.affectedOrders.map((order) => (
-                      <li key={order.outboundOrderId} className="flex flex-wrap gap-x-2">
-                        <span className="font-mono">{order.orderCode}</span>
-                        <span>{order.status}</span>
-                        <span>{order.warehouseName}</span>
-                        <span>{lotQuantityFormatter.format(order.quantity)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </section>
+          {props.isImpactError ? (
+            <p role="alert" className="text-destructive text-sm">
+              Không thể tải thông tin ảnh hưởng của lô.
+            </p>
           ) : null}
+          {props.impact ? <ProductLotImpactSection impact={props.impact} /> : null}
         </CardContent>
       </Card>
+
+      {dateLot ? (
+        <CorrectLotDatesDialog
+          lot={dateLot}
+          isSaving={props.isCorrectingDates}
+          onClose={() => setDateLot(null)}
+          onSubmit={(request) => props.onCorrectDates(dateLot, request)}
+        />
+      ) : null}
 
       <Dialog open={Boolean(actionLot)} onOpenChange={(open) => !open && closeDialog()}>
         <DialogContent>
@@ -294,7 +283,7 @@ export function ProductLotsPanel(props: ProductLotsPanelProps) {
             </DialogTitle>
             <DialogDescription>
               {isUnlocking
-                ? 'Chỉ Chủ doanh nghiệp được mở khóa. Lý do sẽ được lưu vào lịch sử kiểm toán.'
+                ? 'Lô sẽ được xuất trở lại. Lý do sẽ được lưu vào lịch sử kiểm toán.'
                 : 'Lô sẽ bị chặn xuất ở toàn bộ kho. Thao tác được lưu vào lịch sử kiểm toán.'}
             </DialogDescription>
           </DialogHeader>

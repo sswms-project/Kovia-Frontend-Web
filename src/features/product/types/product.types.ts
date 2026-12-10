@@ -1,3 +1,6 @@
+import type { StockIssueRequestStatus } from '@/features/stock-issue/types/stock-issue.types'
+import type { SupplierReturnStatus } from '@/features/supplier-return/types/supplier-return.types'
+import type { TransferStatus } from '@/features/transfer/types/transfer.types'
 export interface UnitResponse {
   id: string
   unitCode: string
@@ -207,30 +210,41 @@ export interface ProductLot {
   availableQuantity: number
 }
 
+export interface CorrectProductLotDatesRequest {
+  manufacturedDate: string | null
+  expiryDate: string | null
+  reason: string
+  documentReference: string | null
+}
+
 export interface ProductLotImpactWarehouse {
   warehouseId: string
   warehouseName: string
   quantityOnHand: number
   reservedQuantity: number
   availableQuantity: number
-  quarantineSlotId: string | null
-  quarantineSlotCode: string | null
 }
 
-export interface ProductLotAffectedOrder {
-  outboundOrderId: string
-  orderCode: string
-  status: string
+interface ProductLotAffectedDocumentBase {
+  documentId: string
+  documentCode: string
   quantity: number
   warehouseName: string
 }
+
+export type ProductLotAffectedDocument = ProductLotAffectedDocumentBase &
+  (
+    | { documentType: 'StockIssueRequest'; status: StockIssueRequestStatus }
+    | { documentType: 'StockTransfer'; status: TransferStatus }
+    | { documentType: 'SupplierReturnRequest'; status: SupplierReturnStatus }
+  )
 
 export interface ProductLotImpact {
   lotId: string
   lotNumber: string
   status: ProductLotStatus
   warehouses: ProductLotImpactWarehouse[]
-  affectedOrders: ProductLotAffectedOrder[]
+  affectedDocuments: ProductLotAffectedDocument[]
 }
 
 export interface ImportProductItemRequest {

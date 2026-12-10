@@ -64,6 +64,7 @@ import {
   useUpdateProductSupplierMutation,
   useDeleteProductSupplierMutation,
   useBlockProductLotMutation,
+  useCorrectProductLotDatesMutation,
   useUnlockProductLotMutation,
   useUploadProductImageMutation,
   useUnitsQuery,
@@ -78,7 +79,12 @@ import {
   type StockPolicyFormValues,
   type UpdateProductFormValues,
 } from '../schemas/product.schema'
-import type { ProductLot, ProductLotStatus, ProductUnitConversion } from '../types/product.types'
+import type {
+  CorrectProductLotDatesRequest,
+  ProductLot,
+  ProductLotStatus,
+  ProductUnitConversion,
+} from '../types/product.types'
 
 interface ProductDetailPageProps {
   readonly productId: string
@@ -141,6 +147,7 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
   const impactQuery = useProductLotImpactQuery(productId, impactLotId)
   const blockLotMutation = useBlockProductLotMutation(productId)
   const unlockLotMutation = useUnlockProductLotMutation(productId)
+  const correctLotDatesMutation = useCorrectProductLotDatesMutation(productId)
   const unitsQuery = useUnitsQuery(isEditOpen || isConversionOpen, 'Active')
   const categoriesQuery = useCategoriesQuery(isEditOpen, 'Active')
   const conversionForm = useForm<ProductUnitConversionFormValues>({
@@ -179,7 +186,8 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
     canUpdate &&
     (meQuery.data?.role === USER_ROLES.TenantOwner ||
       meQuery.data?.role === USER_ROLES.WarehouseManager)
-  const canUnlockLot = canUpdate && meQuery.data?.role === USER_ROLES.TenantOwner
+  const canUnlockLot = canUpdate && permissions.has(P.PRODUCTS_UNLOCK_LOT)
+  const canCorrectLotDates = permissions.has(P.PRODUCTS_CORRECT_LOT)
   const canConfigureStockPolicy = permissions.has(P.PRODUCTS_CONFIGURE_POLICY)
   const canGenerateBarcode = permissions.has(P.PRODUCTS_GENERATE_BARCODE)
   const canManageConversions = permissions.has(P.UNITS_MANAGE)
@@ -331,6 +339,18 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
     } catch (error) {
       logger.error(formatApiError(error))
       toast.error(getApiErrorMessage(error, 'Không thể mở khóa lô.'))
+    }
+  }
+
+  async function handleCorrectLotDates(lot: ProductLot, request: CorrectProductLotDatesRequest) {
+    try {
+      await correctLotDatesMutation.mutateAsync({ lotId: lot.id, request })
+      toast.success('Đã cập nhật ngày của lô.')
+      return true
+    } catch (error) {
+      logger.error(formatApiError(error))
+      toast.error(getApiErrorMessage(error, 'Không thể sửa ngày của lô.'))
+      return false
     }
   }
 
@@ -742,9 +762,13 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
                 isError={lotsQuery.isError}
                 impact={impactQuery.data ?? null}
                 isImpactLoading={impactQuery.isLoading}
+                isImpactError={impactQuery.isError}
                 isUpdating={blockLotMutation.isPending || unlockLotMutation.isPending}
                 canBlock={canBlockLot}
                 canUnlock={canUnlockLot}
+                canCorrectDates={canCorrectLotDates}
+                isCorrectingDates={correctLotDatesMutation.isPending}
+                onCorrectDates={handleCorrectLotDates}
                 onWarehouseChange={setLotWarehouseId}
                 onStatusChange={setLotStatus}
                 onOnlyAvailableChange={setOnlyAvailableLots}

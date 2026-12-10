@@ -114,3 +114,48 @@ export const stockPolicySchema = z
   })
 
 export type StockPolicyFormValues = z.infer<typeof stockPolicySchema>
+
+export function createLotDatesSchema(recorded: {
+  manufacturedDate: string | null
+  expiryDate: string | null
+}) {
+  return z
+    .object({
+      manufacturedDate: z.string(),
+      expiryDate: z.string(),
+      reason: z.string().trim().min(1, 'Vui lòng nhập lý do').max(400, 'Lý do tối đa 400 ký tự'),
+      documentReference: z.string().trim().max(80, 'Số chứng từ tối đa 80 ký tự'),
+    })
+    .superRefine((values, context) => {
+      if (recorded.expiryDate && !values.expiryDate) {
+        context.addIssue({
+          code: 'custom',
+          path: ['expiryDate'],
+          message: 'Không được xóa hạn sử dụng đã ghi',
+        })
+      }
+      if (
+        values.manufacturedDate &&
+        values.expiryDate &&
+        values.expiryDate < values.manufacturedDate
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['expiryDate'],
+          message: 'Hạn sử dụng phải bằng hoặc sau ngày sản xuất',
+        })
+      }
+      const changesRecordedDate = (['manufacturedDate', 'expiryDate'] as const).some(
+        (field) => recorded[field] && values[field] !== recorded[field]
+      )
+      if (changesRecordedDate && !values.documentReference) {
+        context.addIssue({
+          code: 'custom',
+          path: ['documentReference'],
+          message: 'Sửa ngày đã ghi phải kèm số chứng từ đối chiếu',
+        })
+      }
+    })
+}
+
+export type LotDatesFormValues = z.infer<ReturnType<typeof createLotDatesSchema>>
