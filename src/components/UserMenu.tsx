@@ -62,9 +62,11 @@ export function UserMenu() {
           <Avatar>
             <AvatarFallback>{getInitials(user.fullName)}</AvatarFallback>
           </Avatar>
-          <div className="hidden text-left sm:block">
-            <p className="text-foreground text-[13px] leading-tight font-medium">{user.fullName}</p>
-            <p className="text-muted-foreground text-[11px] leading-tight">
+          <div className="hidden max-w-40 text-left lg:block">
+            <p className="text-foreground truncate text-[13px] leading-tight font-medium">
+              {user.fullName}
+            </p>
+            <p className="text-muted-foreground truncate text-[11px] leading-tight">
               {getRoleLabel(user.role)}
             </p>
           </div>

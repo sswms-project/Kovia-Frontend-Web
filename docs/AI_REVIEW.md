@@ -3507,3 +3507,8 @@ State: READY_FOR_CODEX_REVIEW.
 
 - Withdraw button; "Khai sửa hạn" hidden for lots without stock; warehouse loading/error/empty states; past-expiry warning; list refreshes after a failed submit.
 - Typecheck, eslint and build passed; Vitest 392 passed, 1 known flaky `InventoryQuickSearch` test. Checked in the browser as the seeded staff account.
+
+### Header overflow — 2026-12-11
+
+- `UserMenu`: name and role show from `lg` only and truncate; the header no longer overflows around 640–770px.
+- Checked in the browser at 375, 768 and 1024px. Delegated manager approval also checked in the browser (blocked for an unassigned warehouse, allowed for an assigned one).
