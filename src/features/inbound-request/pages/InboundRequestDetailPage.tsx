@@ -5,6 +5,8 @@ import type { Route } from 'next'
 import { APP_ROUTES } from '@/routes/app-routes'
 
 import { toast } from 'sonner'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import {
   OperationalErrorState,
   OperationalLoadingState,
@@ -63,7 +65,7 @@ export default function InboundRequestDetailPage({
   const sendToSupplierMutation = useSendInboundRequestToSupplierMutation()
   const acceptProposedDateMutation = useAcceptSupplierProposedDateMutation()
   const rejectMutation = useRejectInboundRequestMutation()
-  const reconcileMutation = useReconcileInboundRequestMutation()
+  const reconcileMutation = useReconcileInboundRequestMutation(inboundRequestId)
 
   async function runAction(
     action: InboundRequestAction,
@@ -192,7 +194,7 @@ export default function InboundRequestDetailPage({
             : action === INBOUND_REQUEST_ACTION.Cancel
               ? 'Đã hủy yêu cầu nhập kho.'
               : action === INBOUND_REQUEST_ACTION.CloseRemaining
-                ? 'Đã đóng số lượng nhập còn lại.'
+                ? 'Đã đóng phần chưa nhận của yêu cầu nhập kho.'
                 : 'Đã phê duyệt yêu cầu nhập kho.'
       )
       return true
@@ -219,9 +221,40 @@ export default function InboundRequestDetailPage({
 
   return (
     <>
+      {(reconcileMutation.pendingClose || reconcileMutation.recoveryError) && (
+        <Alert role="status" className="mb-3">
+          <AlertTitle>Chưa xác định kết quả đóng yêu cầu</AlertTitle>
+          <AlertDescription>
+            {reconcileMutation.recoveryError ?? `Lý do: ${reconcileMutation.pendingClose?.reason}`}
+            {reconcileMutation.pendingClose && (
+              <Button
+                type="button"
+                disabled={reconcileMutation.isPending}
+                onClick={async () => {
+                  try {
+                    await reconcileMutation.retryPendingClose()
+                    toast.success('Đã xác nhận kết quả đóng yêu cầu.')
+                  } catch (error) {
+                    logApiError(error)
+                    toast.error(
+                      getApiErrorMessage(error, 'Chưa đối soát được. Giữ nguyên lệnh và thử lại.')
+                    )
+                  }
+                }}
+              >
+                Kiểm tra kết quả
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
       <InboundRequestDetail
         inboundRequest={detailQuery.data}
-        allowedActions={actionsQuery.data?.allowedActions ?? []}
+        allowedActions={(actionsQuery.data?.allowedActions ?? []).filter(
+          (action) =>
+            !(reconcileMutation.pendingClose || reconcileMutation.recoveryError) ||
+            !['CloseRemaining', 'Cancel', 'Withdraw'].includes(action)
+        )}
         selfApprovalRequired={actionsQuery.data?.selfApprovalRequired ?? false}
         isPending={
           assignment.isPending ||

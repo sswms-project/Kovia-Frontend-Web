@@ -50,7 +50,7 @@ export function ReceiptActionDialogs({
   async function submitReject() {
     const normalized = reason.trim()
     if (!normalized) {
-      setReasonError('Vui lòng nhập lý do trả sửa.')
+      setReasonError('Vui lòng nhập lý do từ chối.')
       return
     }
     if (normalized.length > 500) {
@@ -111,9 +111,10 @@ export function ReceiptActionDialogs({
       <Dialog open={isRejectOpen} onOpenChange={onRejectOpenChange}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Trả sửa phiếu nhận hàng</DialogTitle>
+            <DialogTitle>Từ chối phiếu nhận hàng</DialogTitle>
             <DialogDescription>
-              Ghi rõ số lượng hoặc tình trạng hàng cần kiểm tra lại.
+              Nhập lý do để nhân viên kiểm tra và xử lý lại phiếu. Thao tác này không tự trả hàng về
+              nhà cung cấp hoặc thay đổi số lượng tồn kho.
             </DialogDescription>
           </DialogHeader>
           <Field data-invalid={Boolean(reasonError)}>
@@ -123,6 +124,7 @@ export function ReceiptActionDialogs({
               value={reason}
               maxLength={500}
               aria-invalid={Boolean(reasonError)}
+              disabled={isPending}
               onChange={(event) => {
                 setReason(event.target.value)
                 setReasonError('')
@@ -145,7 +147,7 @@ export function ReceiptActionDialogs({
               disabled={isPending}
               onClick={() => void submitReject()}
             >
-              Trả sửa phiếu
+              Từ chối
             </Button>
           </DialogFooter>
         </DialogContent>

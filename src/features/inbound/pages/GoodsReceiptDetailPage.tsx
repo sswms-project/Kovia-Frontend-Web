@@ -316,7 +316,7 @@ export default function GoodsReceiptDetailPage({ receiptId }: { readonly receipt
             ? keepAtReceiving
               ? 'Đã duyệt. Hàng đạt giữ tại vị trí nhận và có thể được phân bổ FEFO.'
               : 'Đã duyệt kết quả kiểm hàng; hàng tiếp tục theo luồng cất/cách biệt.'
-            : 'Đã trả phiếu nhận hàng để chỉnh sửa.'
+            : 'Đã từ chối phiếu nhận hàng và yêu cầu nhân viên xử lý lại.'
       )
       if (action === 'approve' && !keepAtReceiving) {
         try {

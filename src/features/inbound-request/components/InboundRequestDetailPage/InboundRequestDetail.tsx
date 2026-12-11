@@ -159,8 +159,16 @@ export function InboundRequestDetail({
     | null
   >(null)
   const [reconciliationVersion, setReconciliationVersion] = useState<string | null>(null)
+  const [closeHadReceived, setCloseHadReceived] = useState(false)
+  const hasReceived = inboundRequest.lines.some((item) => item.receivedQuantity > 0)
+  const closeLabel = hasReceived ? 'Đóng phần còn lại' : 'Đóng yêu cầu'
   const reconciliationCopy =
-    RECONCILIATION_COPY[reconciliationAction ?? INBOUND_REQUEST_ACTION.Cancel]
+    reconciliationAction === INBOUND_REQUEST_ACTION.CloseRemaining && !closeHadReceived
+      ? {
+          title: 'Đóng yêu cầu nhập kho',
+          description: 'Đóng toàn bộ số lượng chưa nhận của yêu cầu này.',
+        }
+      : RECONCILIATION_COPY[reconciliationAction ?? INBOUND_REQUEST_ACTION.Cancel]
   async function confirmAction() {
     if (!confirmationAction) return
     const handlers: Partial<Record<InboundRequestAction, () => Promise<boolean>>> = {
@@ -218,6 +226,15 @@ export function InboundRequestDetail({
 
   async function reconcile() {
     if (!reconciliationAction) return
+    if (
+      reconciliationVersion !== inboundRequest.version ||
+      !allowedActions.includes(reconciliationAction)
+    ) {
+      setReasonError(
+        'Phiếu hoặc quyền đã thay đổi. Đóng hộp thoại và đối chiếu trước khi xác nhận lại.'
+      )
+      return
+    }
     const normalizedReason = reason.trim()
     if (!normalizedReason && reconciliationAction !== INBOUND_REQUEST_ACTION.Delete) {
       setReasonError('Vui lòng nhập lý do.')
@@ -358,10 +375,11 @@ export function InboundRequestDetail({
               onClick={() => {
                 setReason('')
                 setReconciliationVersion(inboundRequest.version)
+                setCloseHadReceived(hasReceived)
                 setReconciliationAction(INBOUND_REQUEST_ACTION.CloseRemaining)
               }}
             >
-              Đóng số lượng còn lại
+              {closeLabel}
             </Button>
           ) : null}
           {allowedActions.includes(INBOUND_REQUEST_ACTION.Approve) ? (
@@ -445,7 +463,7 @@ export function InboundRequestDetail({
         </header>
         <LifecycleTimeline
           events={inboundRequest.history.slice(historyOffset, historyOffset + HISTORY_PAGE_SIZE)}
-          actionLabels={INBOUND_REQUEST_HISTORY_ACTION_LABELS}
+          actionLabels={{ ...INBOUND_REQUEST_HISTORY_ACTION_LABELS, CloseRemaining: closeLabel }}
           reasonLabels={INBOUND_REQUEST_HISTORY_REASON_LABELS}
         />
         {inboundRequest.history.length > HISTORY_PAGE_SIZE && (
