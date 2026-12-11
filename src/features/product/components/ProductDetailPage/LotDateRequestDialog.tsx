@@ -1,7 +1,7 @@
 'use client'
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -52,6 +52,9 @@ export function LotDateRequestDialog({
       accuracyConfirmed: false,
     },
   })
+
+  const expiryDate = useWatch({ control, name: 'expiryDate' })
+  const isPastExpiry = Boolean(expiryDate) && expiryDate < new Date().toISOString().slice(0, 10)
 
   const submit = handleSubmit(async (values) => {
     if (await onSubmit(values)) onClose()
@@ -106,6 +109,11 @@ export function LotDateRequestDialog({
                 {...register('expiryDate')}
               />
               <FieldError errors={[errors.expiryDate]} />
+              {isPastExpiry ? (
+                <p role="status" className="text-destructive text-xs">
+                  Hạn này đã qua: khi được duyệt, lô sẽ thành “Đã hết hạn” và không xuất được.
+                </p>
+              ) : null}
             </Field>
             <Field data-invalid={Boolean(errors.reason)}>
               <FieldLabel htmlFor="lot-request-reason">Lý do sai</FieldLabel>

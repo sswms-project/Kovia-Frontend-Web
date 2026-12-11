@@ -222,7 +222,7 @@ export function ProductLotsPanel(props: ProductLotsPanelProps) {
                             <Eye aria-hidden="true" />
                             Ảnh hưởng
                           </DropdownMenuItem>
-                          {props.canCorrectDates ? (
+                          {props.canCorrectDates && lot.quantityOnHand > 0 ? (
                             <DropdownMenuItem onSelect={() => props.onDeclareDates(lot)}>
                               <CalendarCog aria-hidden="true" />
                               Khai sửa hạn

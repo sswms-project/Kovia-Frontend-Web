@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { inventoryService } from '@/features/inventory/services/inventory.service'
@@ -11,6 +11,7 @@ import {
   useLotDateRequestsQuery,
   useProductLotImpactQuery,
   useSubmitLotDateRequestMutation,
+  useWithdrawLotDateRequestMutation,
 } from '../../hooks/use-products'
 import type { LotDateRequestFormValues } from '../../schemas/product.schema'
 import type { DecideLotDateRequest, ProductLot } from '../../types/product.types'
@@ -33,7 +34,28 @@ export function LotDateRequests({ productId, declareLot, onCloseDeclare }: LotDa
   const stockQuery = useProductLotImpactQuery(productId, declareLot?.id ?? null)
   const submitMutation = useSubmitLotDateRequestMutation(productId)
   const decideMutation = useDecideLotDateRequestMutation(productId)
+  const withdrawMutation = useWithdrawLotDateRequestMutation(productId)
   const [isUploading, setIsUploading] = useState(false)
+  const stockError = declareLot && stockQuery.isError ? stockQuery.error : null
+  const hasNoStock = Boolean(declareLot) && stockQuery.data?.warehouses.length === 0
+
+  // Hộp thoại cần danh sách kho; nếu không mở được thì phải nói lý do thay vì im lặng.
+  useEffect(() => {
+    if (stockError) report(stockError, 'Không thể tải tồn kho của lô.')
+    else if (hasNoStock)
+      toast.error('Lô không còn hàng ở kho nào bạn được xem nên không khai được.')
+    else return
+    onCloseDeclare()
+  }, [stockError, hasNoStock, onCloseDeclare])
+
+  async function withdraw(requestId: string) {
+    try {
+      await withdrawMutation.mutateAsync(requestId)
+      toast.success('Đã rút tờ khai.')
+    } catch (error) {
+      report(error, 'Không thể rút tờ khai.')
+    }
+  }
 
   async function submit(lot: ProductLot, values: LotDateRequestFormValues) {
     setIsUploading(true)
@@ -101,7 +123,8 @@ export function LotDateRequests({ productId, declareLot, onCloseDeclare }: LotDa
                 <LotDateRequestCard
                   key={request.id}
                   request={request}
-                  isDeciding={decideMutation.isPending}
+                  isDeciding={decideMutation.isPending || withdrawMutation.isPending}
+                  onWithdraw={() => void withdraw(request.id)}
                   onDecide={(decision) => void decide(request.id, decision)}
                   onDownload={(evidenceId, fileName) => void download(evidenceId, fileName)}
                 />
@@ -110,7 +133,12 @@ export function LotDateRequests({ productId, declareLot, onCloseDeclare }: LotDa
           </CardContent>
         </Card>
       ) : null}
-      {declareLot && stockQuery.data ? (
+      {declareLot && stockQuery.isLoading ? (
+        <p role="status" className="text-muted-foreground mt-4 text-sm">
+          Đang tải kho đang giữ lô {declareLot.lotNumber}…
+        </p>
+      ) : null}
+      {declareLot && stockQuery.data && stockQuery.data.warehouses.length > 0 ? (
         <LotDateRequestDialog
           lot={declareLot}
           warehouses={stockQuery.data.warehouses}

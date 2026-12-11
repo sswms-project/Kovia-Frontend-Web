@@ -3502,3 +3502,8 @@ State: READY_FOR_CODEX_REVIEW.
 
 - "Sửa ngày" replaced by a declaration dialog (warehouse, dates, reason, evidence, confirmation) and a declaration list with approve/reject on the lots tab. Lot actions moved into a row menu.
 - Typecheck, eslint on changed files and build passed. Vitest 392 passed, 1 timing failure in `InventoryQuickSearch` (known flaky in this run). The new flow is not exercised in a browser.
+
+### Review fixes — 2026-12-11
+
+- Withdraw button; "Khai sửa hạn" hidden for lots without stock; warehouse loading/error/empty states; past-expiry warning; list refreshes after a failed submit.
+- Typecheck, eslint and build passed; Vitest 392 passed, 1 known flaky `InventoryQuickSearch` test. Checked in the browser as the seeded staff account.

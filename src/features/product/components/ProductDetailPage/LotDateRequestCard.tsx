@@ -20,6 +20,7 @@ const statusLabels: Record<LotDateRequestStatus, string> = {
   Pending: 'Chờ duyệt',
   Approved: 'Đã duyệt',
   Rejected: 'Từ chối',
+  Withdrawn: 'Đã rút',
 }
 
 function formatDate(value: string | null) {
@@ -31,6 +32,7 @@ interface LotDateRequestCardProps {
   readonly isDeciding: boolean
   readonly onDecide: (decision: DecideLotDateRequest) => void
   readonly onDownload: (evidenceId: string, fileName: string) => void
+  readonly onWithdraw: () => void
 }
 
 export function LotDateRequestCard({
@@ -38,6 +40,7 @@ export function LotDateRequestCard({
   isDeciding,
   onDecide,
   onDownload,
+  onWithdraw,
 }: LotDateRequestCardProps) {
   const [note, setNote] = useState('')
   const [acknowledged, setAcknowledged] = useState(false)
@@ -86,6 +89,19 @@ export function LotDateRequestCard({
           </Button>
         ))}
       </div>
+      {request.status === 'Pending' && request.isOwnRequest ? (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isDeciding}
+            onClick={onWithdraw}
+          >
+            Rút tờ khai
+          </Button>
+        </div>
+      ) : null}
       {request.canDecide ? (
         <div className="space-y-2 border-t pt-2">
           <Textarea

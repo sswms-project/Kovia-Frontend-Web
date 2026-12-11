@@ -179,6 +179,11 @@ export const productService = {
       >(API_ENDPOINTS.products.lotDateRequestSubmit(productId, lotId), request)
       .then((r) => r.data),
 
+  withdrawLotDateRequest: (productId: string, requestId: string) =>
+    axiosClient
+      .post<ApiResponse<unknown>>(API_ENDPOINTS.products.lotDateWithdraw(productId, requestId))
+      .then((r) => r.data),
+
   decideLotDateRequest: (productId: string, requestId: string, request: DecideLotDateRequest) =>
     axiosClient
       .post<

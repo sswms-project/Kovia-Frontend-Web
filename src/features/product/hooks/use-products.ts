@@ -295,7 +295,20 @@ export function useSubmitLotDateRequestMutation(id: string) {
   const queryClient = useQueryClient()
   return useMutation<unknown, ApiErrorResponse, { lotId: string; request: SubmitLotDateRequest }>({
     mutationFn: ({ lotId, request }) => productService.submitLotDateRequest(id, lotId, request),
-    onSuccess: () =>
+    // Làm mới cả khi lỗi: có thể người khác vừa gửi trước.
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: [...queryKeys.products.detail(id), 'lots'],
+      }),
+    onError: (error) => logger.error(formatApiError(error)),
+  })
+}
+
+export function useWithdrawLotDateRequestMutation(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation<unknown, ApiErrorResponse, string>({
+    mutationFn: (requestId) => productService.withdrawLotDateRequest(id, requestId),
+    onSettled: () =>
       queryClient.invalidateQueries({
         queryKey: [...queryKeys.products.detail(id), 'lots'],
       }),

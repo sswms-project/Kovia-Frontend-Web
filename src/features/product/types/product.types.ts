@@ -210,7 +210,7 @@ export interface ProductLot {
   availableQuantity: number
 }
 
-export type LotDateRequestStatus = 'Pending' | 'Approved' | 'Rejected'
+export type LotDateRequestStatus = 'Pending' | 'Approved' | 'Rejected' | 'Withdrawn'
 
 export interface LotDateRequest {
   id: string

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import {
@@ -143,6 +143,7 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
   const blockLotMutation = useBlockProductLotMutation(productId)
   const unlockLotMutation = useUnlockProductLotMutation(productId)
   const [declareLot, setDeclareLot] = useState<ProductLot | null>(null)
+  const closeDeclare = useCallback(() => setDeclareLot(null), [])
   const unitsQuery = useUnitsQuery(isEditOpen || isConversionOpen, 'Active')
   const categoriesQuery = useCategoriesQuery(isEditOpen, 'Active')
   const conversionForm = useForm<ProductUnitConversionFormValues>({
@@ -763,7 +764,7 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
               <LotDateRequests
                 productId={productId}
                 declareLot={declareLot}
-                onCloseDeclare={() => setDeclareLot(null)}
+                onCloseDeclare={closeDeclare}
               />
             </TabsContent>
           ) : null}
