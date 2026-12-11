@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { inventoryService } from '@/features/inventory/services/inventory.service'
 import { formatApiError, getApiErrorMessage } from '@/lib/api-error'
 import { logger } from '@/lib/logger'
 import {
@@ -14,6 +13,7 @@ import {
   useWithdrawLotDateRequestMutation,
 } from '../../hooks/use-products'
 import type { LotDateRequestFormValues } from '../../schemas/product.schema'
+import { productService } from '../../services/product.service'
 import type { DecideLotDateRequest, ProductLot } from '../../types/product.types'
 import { LotDateRequestCard } from './LotDateRequestCard'
 import { LotDateRequestDialog } from './LotDateRequestDialog'
@@ -62,7 +62,7 @@ export function LotDateRequests({ productId, declareLot, onCloseDeclare }: LotDa
     try {
       const evidenceIds: string[] = []
       for (const file of Array.from(values.files ?? [])) {
-        const response = await inventoryService.uploadEvidence(values.warehouseId, file)
+        const response = await productService.uploadLotDateEvidence(values.warehouseId, file)
         evidenceIds.push(response.data.id)
       }
       await submitMutation.mutateAsync({
@@ -95,9 +95,9 @@ export function LotDateRequests({ productId, declareLot, onCloseDeclare }: LotDa
     }
   }
 
-  async function download(evidenceId: string, fileName: string) {
+  async function download(requestId: string, evidenceId: string, fileName: string) {
     try {
-      await inventoryService.downloadEvidence(evidenceId, fileName)
+      await productService.downloadLotDateEvidence(productId, requestId, evidenceId, fileName)
     } catch (error) {
       report(error, 'Không thể tải bằng chứng.')
     }
@@ -126,7 +126,9 @@ export function LotDateRequests({ productId, declareLot, onCloseDeclare }: LotDa
                   isDeciding={decideMutation.isPending || withdrawMutation.isPending}
                   onWithdraw={() => void withdraw(request.id)}
                   onDecide={(decision) => void decide(request.id, decision)}
-                  onDownload={(evidenceId, fileName) => void download(evidenceId, fileName)}
+                  onDownload={(evidenceId, fileName) =>
+                    void download(request.id, evidenceId, fileName)
+                  }
                 />
               ))}
             </ul>

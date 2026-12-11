@@ -1,4 +1,6 @@
+import type { InventoryEvidence } from '@/features/inventory/types/inventory.types'
 import { axiosClient } from '@/lib/axios'
+import { downloadInventoryExport } from '@/lib/excel-download'
 import { API_ENDPOINTS } from '@/routes/api-endpoints'
 import type { ApiResponse } from '@/types/api'
 import type {
@@ -171,6 +173,31 @@ export const productService = {
     axiosClient
       .get<ApiResponse<LotDateRequest[]>>(API_ENDPOINTS.products.lotDateRequests(productId))
       .then((r) => r.data),
+
+  uploadLotDateEvidence: (warehouseId: string, file: File) => {
+    const formData = new FormData()
+    formData.append('warehouseId', warehouseId)
+    formData.append('file', file)
+    return axiosClient
+      .post<ApiResponse<InventoryEvidence>>(API_ENDPOINTS.products.lotDateEvidence, formData, {
+        // Mặc định của axiosClient là JSON; bỏ đi để trình duyệt tự đặt multipart kèm boundary.
+        headers: { 'Content-Type': null },
+      })
+      .then((r) => r.data)
+  },
+
+  downloadLotDateEvidence: async (
+    productId: string,
+    requestId: string,
+    evidenceId: string,
+    fileName: string
+  ) => {
+    const response = await axiosClient.get<Blob>(
+      API_ENDPOINTS.products.lotDateEvidenceFile(productId, requestId, evidenceId),
+      { responseType: 'blob' }
+    )
+    downloadInventoryExport(response.data, fileName)
+  },
 
   submitLotDateRequest: (productId: string, lotId: string, request: SubmitLotDateRequest) =>
     axiosClient

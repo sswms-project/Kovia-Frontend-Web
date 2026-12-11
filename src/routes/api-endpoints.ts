@@ -402,6 +402,9 @@ export const API_ENDPOINTS = {
     lotDateRequestSubmit: (productId: string, lotId: string) =>
       `/products/${productId}/lots/${lotId}/date-requests`,
     lotDateRequests: (productId: string) => `/products/${productId}/lot-date-requests`,
+    lotDateEvidence: '/products/lot-date-requests/evidence',
+    lotDateEvidenceFile: (productId: string, requestId: string, evidenceId: string) =>
+      `/products/${productId}/lot-date-requests/${requestId}/evidence/${evidenceId}`,
     lotDateWithdraw: (productId: string, requestId: string) =>
       `/products/${productId}/lot-date-requests/${requestId}/withdraw`,
     lotDateDecision: (productId: string, requestId: string) =>

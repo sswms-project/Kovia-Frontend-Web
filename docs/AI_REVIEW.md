@@ -3512,3 +3512,8 @@ State: READY_FOR_CODEX_REVIEW.
 
 - `UserMenu`: name and role show from `lg` only and truncate; the header no longer overflows around 640–770px.
 - Checked in the browser at 375, 768 and 1024px. Delegated manager approval also checked in the browser (blocked for an unassigned warehouse, allowed for an assigned one).
+
+### Lot date declaration evidence — 2026-12-11
+
+- Evidence upload/download for lot date declarations now uses the product endpoints, so it no longer needs `inventory:view`. Requires the backend change on the same branch.
+- Checked: `tsc --noEmit`, ESLint, product Vitest (14/14), and the declare → download → withdraw flow in the browser against the local backend.
