@@ -1,6 +1,6 @@
 'use client'
 
-import { RefreshCw } from 'lucide-react'
+import { CalendarCog, Eye, Lock, LockOpen, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import {
   Dialog,
@@ -14,6 +14,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -28,13 +34,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import type { WarehouseResponse } from '@/types/warehouse'
-import type {
-  CorrectProductLotDatesRequest,
-  ProductLot,
-  ProductLotImpact,
-  ProductLotStatus,
-} from '../../types/product.types'
-import { CorrectLotDatesDialog } from './CorrectLotDatesDialog'
+import type { ProductLot, ProductLotImpact, ProductLotStatus } from '../../types/product.types'
 import { ProductLotImpactSection } from './ProductLotImpactSection'
 
 interface ProductLotsPanelProps {
@@ -53,11 +53,7 @@ interface ProductLotsPanelProps {
   readonly canBlock: boolean
   readonly canUnlock: boolean
   readonly canCorrectDates: boolean
-  readonly isCorrectingDates: boolean
-  readonly onCorrectDates: (
-    lot: ProductLot,
-    request: CorrectProductLotDatesRequest
-  ) => Promise<boolean>
+  readonly onDeclareDates: (lot: ProductLot) => void
   readonly onWarehouseChange: (value: string) => void
   readonly onStatusChange: (value: ProductLotStatus | '') => void
   readonly onOnlyAvailableChange: (value: boolean) => void
@@ -90,7 +86,6 @@ function formatLotDate(value: string | null): string {
 export function ProductLotsPanel(props: ProductLotsPanelProps) {
   const [actionLot, setActionLot] = useState<ProductLot | null>(null)
   const [reason, setReason] = useState('')
-  const [dateLot, setDateLot] = useState<ProductLot | null>(null)
   const isUnlocking = actionLot?.status === 'Blocked'
   const canSubmit = reason.trim().length > 0 && !props.isUpdating
 
@@ -184,14 +179,18 @@ export function ProductLotsPanel(props: ProductLotsPanelProps) {
                   <TableHead className="text-right">Tồn</TableHead>
                   <TableHead className="text-right">Đang giữ</TableHead>
                   <TableHead className="text-right">Khả dụng</TableHead>
-                  <TableHead className="text-right">Thao tác</TableHead>
+                  <TableHead className="w-12">
+                    <span className="sr-only">Thao tác</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {props.lots.map((lot) => (
                   <TableRow key={lot.id}>
                     <TableCell className="font-mono">{lot.lotNumber}</TableCell>
-                    <TableCell>{lot.supplierName ?? '—'}</TableCell>
+                    <TableCell className="min-w-32 whitespace-normal">
+                      {lot.supplierName ?? '—'}
+                    </TableCell>
                     <TableCell>{formatLotDate(lot.manufacturedDate)}</TableCell>
                     <TableCell>{formatLotDate(lot.expiryDate)}</TableCell>
                     <TableCell>
@@ -207,49 +206,49 @@ export function ProductLotsPanel(props: ProductLotsPanelProps) {
                       {lotQuantityFormatter.format(lot.availableQuantity)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => props.onInspectImpact(lot)}
-                        >
-                          Ảnh hưởng
-                        </Button>
-                        {props.canCorrectDates ? (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
                           <Button
                             type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setDateLot(lot)}
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Thao tác với lô ${lot.lotNumber}`}
                           >
-                            Sửa ngày
+                            <MoreHorizontal aria-hidden="true" />
                           </Button>
-                        ) : null}
-                        {lot.status === 'Active' && props.canBlock ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={props.isUpdating}
-                            onClick={() => setActionLot(lot)}
-                          >
-                            Khóa lô
-                          </Button>
-                        ) : lot.status === 'Blocked' && props.canUnlock ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={props.isUpdating}
-                            onClick={() => setActionLot(lot)}
-                          >
-                            Mở khóa
-                          </Button>
-                        ) : (
-                          '—'
-                        )}
-                      </div>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-40">
+                          <DropdownMenuItem onSelect={() => props.onInspectImpact(lot)}>
+                            <Eye aria-hidden="true" />
+                            Ảnh hưởng
+                          </DropdownMenuItem>
+                          {props.canCorrectDates ? (
+                            <DropdownMenuItem onSelect={() => props.onDeclareDates(lot)}>
+                              <CalendarCog aria-hidden="true" />
+                              Khai sửa hạn
+                            </DropdownMenuItem>
+                          ) : null}
+                          {lot.status === 'Active' && props.canBlock ? (
+                            <DropdownMenuItem
+                              variant="destructive"
+                              disabled={props.isUpdating}
+                              onSelect={() => setActionLot(lot)}
+                            >
+                              <Lock aria-hidden="true" />
+                              Khóa lô
+                            </DropdownMenuItem>
+                          ) : null}
+                          {lot.status === 'Blocked' && props.canUnlock ? (
+                            <DropdownMenuItem
+                              disabled={props.isUpdating}
+                              onSelect={() => setActionLot(lot)}
+                            >
+                              <LockOpen aria-hidden="true" />
+                              Mở khóa
+                            </DropdownMenuItem>
+                          ) : null}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -265,15 +264,6 @@ export function ProductLotsPanel(props: ProductLotsPanelProps) {
           {props.impact ? <ProductLotImpactSection impact={props.impact} /> : null}
         </CardContent>
       </Card>
-
-      {dateLot ? (
-        <CorrectLotDatesDialog
-          lot={dateLot}
-          isSaving={props.isCorrectingDates}
-          onClose={() => setDateLot(null)}
-          onSubmit={(request) => props.onCorrectDates(dateLot, request)}
-        />
-      ) : null}
 
       <Dialog open={Boolean(actionLot)} onOpenChange={(open) => !open && closeDialog()}>
         <DialogContent>

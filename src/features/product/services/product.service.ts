@@ -4,7 +4,9 @@ import type { ApiResponse } from '@/types/api'
 import type {
   CategoryResponse,
   ConfigureStockPolicyRequest,
-  CorrectProductLotDatesRequest,
+  DecideLotDateRequest,
+  LotDateRequest,
+  SubmitLotDateRequest,
   CreateProductUnitConversionRequest,
   CreateProductWithConversionsRequest,
   ImportProductsRequest,
@@ -165,13 +167,23 @@ export const productService = {
       .get<ApiResponse<ProductLotImpact>>(API_ENDPOINTS.products.lotImpact(productId, lotId))
       .then((r) => r.data),
 
-  correctProductLotDates: (
-    productId: string,
-    lotId: string,
-    request: CorrectProductLotDatesRequest
-  ) =>
+  getLotDateRequests: (productId: string) =>
     axiosClient
-      .patch<ApiResponse<unknown>>(API_ENDPOINTS.products.lotDates(productId, lotId), request)
+      .get<ApiResponse<LotDateRequest[]>>(API_ENDPOINTS.products.lotDateRequests(productId))
+      .then((r) => r.data),
+
+  submitLotDateRequest: (productId: string, lotId: string, request: SubmitLotDateRequest) =>
+    axiosClient
+      .post<
+        ApiResponse<string>
+      >(API_ENDPOINTS.products.lotDateRequestSubmit(productId, lotId), request)
+      .then((r) => r.data),
+
+  decideLotDateRequest: (productId: string, requestId: string, request: DecideLotDateRequest) =>
+    axiosClient
+      .post<
+        ApiResponse<unknown>
+      >(API_ENDPOINTS.products.lotDateDecision(productId, requestId), request)
       .then((r) => r.data),
 
   updateProductLotStatus: (

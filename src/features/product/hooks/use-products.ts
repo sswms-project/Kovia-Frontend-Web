@@ -7,7 +7,9 @@ import { productService } from '../services/product.service'
 import type {
   CategoryResponse,
   ConfigureStockPolicyRequest,
-  CorrectProductLotDatesRequest,
+  DecideLotDateRequest,
+  LotDateRequest,
+  SubmitLotDateRequest,
   CreateProductUnitConversionRequest,
   CreateProductWithConversionsRequest,
   ImportProductsRequest,
@@ -280,15 +282,37 @@ export function useProductLotImpactQuery(id: string, lotId: string | null) {
   })
 }
 
-export function useCorrectProductLotDatesMutation(id: string) {
+// Khóa nằm dưới nhánh 'lots' để mọi thay đổi lô cũng làm mới danh sách tờ khai.
+export function useLotDateRequestsQuery(id: string) {
+  return useQuery<LotDateRequest[], ApiErrorResponse>({
+    queryKey: [...queryKeys.products.detail(id), 'lots', 'date-requests'],
+    queryFn: () => productService.getLotDateRequests(id).then((response) => response.data),
+    enabled: Boolean(id),
+  })
+}
+
+export function useSubmitLotDateRequestMutation(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation<unknown, ApiErrorResponse, { lotId: string; request: SubmitLotDateRequest }>({
+    mutationFn: ({ lotId, request }) => productService.submitLotDateRequest(id, lotId, request),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: [...queryKeys.products.detail(id), 'lots'],
+      }),
+    onError: (error) => logger.error(formatApiError(error)),
+  })
+}
+
+export function useDecideLotDateRequestMutation(id: string) {
   const queryClient = useQueryClient()
   return useMutation<
     unknown,
     ApiErrorResponse,
-    { lotId: string; request: CorrectProductLotDatesRequest }
+    { requestId: string; request: DecideLotDateRequest }
   >({
-    mutationFn: ({ lotId, request }) => productService.correctProductLotDates(id, lotId, request),
-    onSuccess: () =>
+    mutationFn: ({ requestId, request }) =>
+      productService.decideLotDateRequest(id, requestId, request),
+    onSettled: () =>
       queryClient.invalidateQueries({
         queryKey: [...queryKeys.products.detail(id), 'lots'],
       }),

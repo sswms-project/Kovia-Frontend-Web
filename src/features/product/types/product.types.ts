@@ -210,11 +210,45 @@ export interface ProductLot {
   availableQuantity: number
 }
 
-export interface CorrectProductLotDatesRequest {
+export type LotDateRequestStatus = 'Pending' | 'Approved' | 'Rejected'
+
+export interface LotDateRequest {
+  id: string
+  lotId: string
+  lotNumber: string
+  warehouseName: string
+  status: LotDateRequestStatus
+  oldManufacturedDate: string | null
+  oldExpiryDate: string | null
+  newManufacturedDate: string | null
+  newExpiryDate: string | null
+  reason: string
+  requestedByName: string
+  requestedAt: string
+  decidedByName: string | null
+  decidedAt: string | null
+  decisionNote: string | null
+  evidence: { id: string; fileName: string; contentType: string }[]
+  receiptCode: string | null
+  receivedByName: string | null
+  receiptApprovedByName: string | null
+  isOwnRequest: boolean
+  canDecide: boolean
+}
+
+export interface SubmitLotDateRequest {
+  warehouseId: string
   manufacturedDate: string | null
   expiryDate: string | null
   reason: string
-  documentReference: string | null
+  evidenceIds: string[]
+  accuracyConfirmed: boolean
+}
+
+export interface DecideLotDateRequest {
+  approve: boolean
+  note: string | null
+  selfApprovalAcknowledged: boolean
 }
 
 export interface ProductLotImpactWarehouse {

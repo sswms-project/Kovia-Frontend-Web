@@ -399,7 +399,11 @@ export const API_ENDPOINTS = {
       `/products/${productId}/unit-conversions/${conversionId}/reactivate`,
     lots: (id: string) => `/products/${id}/lots`,
     lotStatus: (productId: string, lotId: string) => `/products/${productId}/lots/${lotId}/status`,
-    lotDates: (productId: string, lotId: string) => `/products/${productId}/lots/${lotId}/dates`,
+    lotDateRequestSubmit: (productId: string, lotId: string) =>
+      `/products/${productId}/lots/${lotId}/date-requests`,
+    lotDateRequests: (productId: string) => `/products/${productId}/lot-date-requests`,
+    lotDateDecision: (productId: string, requestId: string) =>
+      `/products/${productId}/lot-date-requests/${requestId}/decision`,
     lotImpact: (productId: string, lotId: string) => `/products/${productId}/lots/${lotId}/impact`,
     barcode: (id: string) => `/products/${id}/barcode`,
     suppliers: (id: string) => `/products/${id}/suppliers`,

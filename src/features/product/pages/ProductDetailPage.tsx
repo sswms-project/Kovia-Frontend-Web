@@ -38,6 +38,7 @@ import {
   ProductDetailSidebar,
   ProductBarcodePanel,
   ProductSuppliersPanel,
+  LotDateRequests,
   ProductLotsPanel,
   ProductWarehousePoliciesPanel,
   ProductUnitConversionsPanel,
@@ -64,7 +65,6 @@ import {
   useUpdateProductSupplierMutation,
   useDeleteProductSupplierMutation,
   useBlockProductLotMutation,
-  useCorrectProductLotDatesMutation,
   useUnlockProductLotMutation,
   useUploadProductImageMutation,
   useUnitsQuery,
@@ -79,12 +79,7 @@ import {
   type StockPolicyFormValues,
   type UpdateProductFormValues,
 } from '../schemas/product.schema'
-import type {
-  CorrectProductLotDatesRequest,
-  ProductLot,
-  ProductLotStatus,
-  ProductUnitConversion,
-} from '../types/product.types'
+import type { ProductLot, ProductLotStatus, ProductUnitConversion } from '../types/product.types'
 
 interface ProductDetailPageProps {
   readonly productId: string
@@ -147,7 +142,7 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
   const impactQuery = useProductLotImpactQuery(productId, impactLotId)
   const blockLotMutation = useBlockProductLotMutation(productId)
   const unlockLotMutation = useUnlockProductLotMutation(productId)
-  const correctLotDatesMutation = useCorrectProductLotDatesMutation(productId)
+  const [declareLot, setDeclareLot] = useState<ProductLot | null>(null)
   const unitsQuery = useUnitsQuery(isEditOpen || isConversionOpen, 'Active')
   const categoriesQuery = useCategoriesQuery(isEditOpen, 'Active')
   const conversionForm = useForm<ProductUnitConversionFormValues>({
@@ -339,18 +334,6 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
     } catch (error) {
       logger.error(formatApiError(error))
       toast.error(getApiErrorMessage(error, 'Không thể mở khóa lô.'))
-    }
-  }
-
-  async function handleCorrectLotDates(lot: ProductLot, request: CorrectProductLotDatesRequest) {
-    try {
-      await correctLotDatesMutation.mutateAsync({ lotId: lot.id, request })
-      toast.success('Đã cập nhật ngày của lô.')
-      return true
-    } catch (error) {
-      logger.error(formatApiError(error))
-      toast.error(getApiErrorMessage(error, 'Không thể sửa ngày của lô.'))
-      return false
     }
   }
 
@@ -767,8 +750,7 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
                 canBlock={canBlockLot}
                 canUnlock={canUnlockLot}
                 canCorrectDates={canCorrectLotDates}
-                isCorrectingDates={correctLotDatesMutation.isPending}
-                onCorrectDates={handleCorrectLotDates}
+                onDeclareDates={setDeclareLot}
                 onWarehouseChange={setLotWarehouseId}
                 onStatusChange={setLotStatus}
                 onOnlyAvailableChange={setOnlyAvailableLots}
@@ -777,6 +759,11 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
                 onInspectImpact={(lot) => setImpactLotId(lot.id)}
                 onBlock={(lot, reason) => void handleBlockLot(lot, reason)}
                 onUnlock={(lot, reason) => void handleUnlockLot(lot, reason)}
+              />
+              <LotDateRequests
+                productId={productId}
+                declareLot={declareLot}
+                onCloseDeclare={() => setDeclareLot(null)}
               />
             </TabsContent>
           ) : null}

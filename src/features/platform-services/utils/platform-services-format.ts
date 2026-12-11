@@ -1,3 +1,4 @@
+import type { Route } from 'next'
 import { queryKeys } from '@/lib/query-keys'
 import { nonEmptyDotNetGuidSchema } from '@/lib/dotnet-guid.schema'
 import { APP_ROUTES } from '@/routes/app-routes'
@@ -170,6 +171,7 @@ const notificationReferenceDetailKeys: Record<string, (id: string) => readonly s
   StockIssueRequest: queryKeys.stockIssueRequests.detail,
   GoodsReceipt: queryKeys.goodsReceipts.detail,
   Product: queryKeys.products.detail,
+  ProductLots: queryKeys.products.detail,
   SupplierReturnRequest: queryKeys.supplierReturns.detail,
   GoodsReturnRequest: queryKeys.goodsReturnRequests.detail,
 }
@@ -203,6 +205,7 @@ const notificationReferenceRoutes: Record<string, (id: string) => string> = {
   StockAdjustmentVoucher: APP_ROUTES.stockAdjustmentVoucherDetail,
   Warehouse: APP_ROUTES.warehouseDetail,
   Product: APP_ROUTES.productDetail,
+  ProductLots: (productId) => `${APP_ROUTES.productDetail(productId)}?tab=lots` as Route,
   StockTransfer: APP_ROUTES.transferDetail,
   WarehouseTask: () => APP_ROUTES.myTasks,
   CustomerReturnWork: APP_ROUTES.customerReturnTask,

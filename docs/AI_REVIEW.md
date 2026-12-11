@@ -3495,3 +3495,10 @@ Role: Claude (implementer). State: READY_FOR_CODEX_REVIEW.
 
 - Block/unlock now call `PATCH .../status` with a reason; impact lists holding documents. Unlock button follows `products:unlock-lot`. This supersedes the "pre-existing, not changed" line above.
 - Verification: typecheck, eslint on changed files and build passed. Full Vitest under load had timing failures in unrelated files (3 of 393 with a 30s timeout); the two affected test paths passed when run alone. UI not exercised in a browser.
+
+### Round: tờ khai sửa hạn lô — 2026-12-11
+
+State: READY_FOR_CODEX_REVIEW.
+
+- "Sửa ngày" replaced by a declaration dialog (warehouse, dates, reason, evidence, confirmation) and a declaration list with approve/reject on the lots tab. Lot actions moved into a row menu.
+- Typecheck, eslint on changed files and build passed. Vitest 392 passed, 1 timing failure in `InventoryQuickSearch` (known flaky in this run). The new flow is not exercised in a browser.
