@@ -146,7 +146,7 @@ export function ReceiptDetail({
               </p>
             </div>
           </div>
-          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+          <div className="[&_[data-variant=outline]]:bg-card grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-end">
             <ReceiptHistorySheet events={receipt.history} receiptCode={receipt.receiptCode} />
             <Button
               type="button"
@@ -177,9 +177,14 @@ export function ReceiptDetail({
               </Button>
             ) : null}
             {allowedActions.includes('Reject') ? (
-              <Button type="button" variant="outline" onClick={() => setIsRejectOpen(true)}>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={isPending}
+                onClick={() => setIsRejectOpen(true)}
+              >
                 <Undo2 aria-hidden="true" />
-                Trả sửa
+                Từ chối
               </Button>
             ) : null}
             {allowedActions.includes('Approve') ? (

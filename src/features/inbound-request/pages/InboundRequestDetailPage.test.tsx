@@ -17,7 +17,15 @@ const fixture = vi.hoisted(() => ({
     sourceName: null,
     sourceReference: 'Tham chiếu gốc',
     expectedDate: '2026-12-01T08:00:00+07:00',
-    lines: [{ productId: 'product', enteredQuantity: 5, enteredUnitId: 'carton', quantity: 120 }],
+    lines: [
+      {
+        productId: 'product',
+        enteredQuantity: 5,
+        enteredUnitId: 'carton',
+        quantity: 120,
+        receivedQuantity: 0,
+      },
+    ],
     history: [],
   },
   update: vi.fn().mockResolvedValue({}),
@@ -111,4 +119,40 @@ describe('inbound draft detail action', () => {
     expect(fixture.update.mock.calls[0]?.[0].request.expectedVersion).toBe('AQ==')
     expect(fixture.submit).not.toHaveBeenCalled()
   })
+})
+
+describe('close request labels', () => {
+  it.each([0, 5])('uses the received quantity of the whole request: %s', (received) => {
+    fixture.detail.status = 'Approved'
+    fixture.actions = ['CloseRemaining']
+    fixture.detail.lines[0]!.receivedQuantity = received
+    render(<InboundRequestDetailPage inboundRequestId="draft" />)
+    const label = received > 0 ? 'Đóng phần còn lại' : 'Đóng yêu cầu'
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      received > 0 ? 'Đóng số lượng nhập còn lại' : 'Đóng yêu cầu nhập kho'
+    )
+  })
+})
+
+it('pins the closing mode and requires a new review when received quantities change', () => {
+  fixture.detail.status = 'Approved'
+  fixture.detail.version = 'AQ=='
+  fixture.detail.lines[0]!.receivedQuantity = 0
+  fixture.actions = ['CloseRemaining']
+  const view = render(<InboundRequestDetailPage inboundRequestId="draft" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Đóng yêu cầu' }))
+  fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Lý do'), {
+    target: { value: 'Lý do đang nhập' },
+  })
+  fixture.detail.status = 'PartiallyReceived'
+  fixture.detail.version = 'Ag=='
+  fixture.detail.lines[0]!.receivedQuantity = 5
+  view.rerender(<InboundRequestDetailPage inboundRequestId="draft" />)
+  expect(screen.getByRole('dialog')).toHaveTextContent('Đóng yêu cầu nhập kho')
+  expect(screen.getByRole('dialog')).not.toHaveTextContent('Đóng số lượng nhập còn lại')
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận' }))
+  expect(screen.getByRole('dialog')).toHaveTextContent('Phiếu hoặc quyền đã thay đổi')
+  expect(within(screen.getByRole('dialog')).getByLabelText('Lý do')).toHaveValue('Lý do đang nhập')
+  expect(fixture.other).not.toHaveBeenCalled()
 })

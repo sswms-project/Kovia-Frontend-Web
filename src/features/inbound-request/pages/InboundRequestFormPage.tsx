@@ -373,13 +373,6 @@ export default function InboundRequestFormPage({
         }
       }
       form.reset(values)
-      toast.success(
-        autoApproved
-          ? 'Yêu cầu nhập kho đã được lưu và phê duyệt.'
-          : shouldSubmit
-            ? 'Đã lưu và gửi yêu cầu nhập kho để duyệt.'
-            : 'Đã lưu yêu cầu nhập kho.'
-      )
       if (savedId) {
         setLeavingAfterSave(true)
         router.replace(APP_ROUTES.inboundRequestDetail(savedId) as Route)
