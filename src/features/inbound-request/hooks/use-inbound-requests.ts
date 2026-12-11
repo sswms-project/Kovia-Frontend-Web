@@ -1,3 +1,7 @@
+import { useEffect, useState } from 'react'
+import { z } from 'zod'
+import { useAuthStore } from '@/stores/auth.store'
+import { axiosClient } from '@/lib/axios'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { productService } from '@/features/product/services/product.service'
 import { logger } from '@/lib/logger'
@@ -354,10 +358,118 @@ export function useRejectInboundRequestMutation() {
   })
 }
 
-export function useReconcileInboundRequestMutation() {
+const pendingCloseSchema = z.object({
+  inboundRequestId: z.string(),
+  reason: z.string(),
+  expectedVersion: z.string(),
+  commandId: z.uuid(),
+})
+
+export function useReconcileInboundRequestMutation(requestId?: string) {
   const invalidate = useInvalidateInboundRequests()
-  return useMutation<ApiResponse<unknown>, ApiErrorResponse, ReconcileInboundRequestVariables>({
-    mutationFn: ({ inboundRequestId, action, reason, expectedVersion }) => {
+  const identity = useAuthStore((state) => state.user)
+  const recoveryKey =
+    requestId && identity
+      ? JSON.stringify([
+          'inbound-close',
+          axiosClient.defaults.baseURL,
+          identity.tenantId,
+          identity.id,
+          identity.loginSessionId,
+          requestId,
+        ])
+      : null
+  const [recovery, setRecovery] = useState<{
+    key: string
+    command: z.infer<typeof pendingCloseSchema> | null
+    error?: string
+  } | null>(null)
+  useEffect(() => {
+    let active = true
+    if (recoveryKey)
+      void Promise.resolve().then(() => {
+        try {
+          const stored = sessionStorage.getItem(recoveryKey)
+          const command = stored ? pendingCloseSchema.parse(JSON.parse(stored)) : null
+          if (active) setRecovery({ key: recoveryKey, command })
+        } catch {
+          if (active)
+            setRecovery({
+              key: recoveryKey,
+              command: null,
+              error:
+                'Không đọc được lệnh đóng đang lưu. Giữ màn mở và đối chiếu lịch sử trước khi thao tác.',
+            })
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [recoveryKey])
+  const mutation = useMutation<
+    ApiResponse<unknown>,
+    ApiErrorResponse,
+    ReconcileInboundRequestVariables
+  >({
+    mutationFn: async ({ inboundRequestId, action, reason, expectedVersion }) => {
+      if (action === 'closeRemaining') {
+        const user = useAuthStore.getState().user
+        if (!user) throw new Error('Vui lòng đăng nhập lại trước khi đóng yêu cầu.')
+        const key = JSON.stringify([
+          'inbound-close',
+          axiosClient.defaults.baseURL,
+          user.tenantId,
+          user.id,
+          user.loginSessionId,
+          inboundRequestId,
+        ])
+        const stored = sessionStorage.getItem(key)
+        const previous = stored ? pendingCloseSchema.parse(JSON.parse(stored)) : null
+        if (
+          previous &&
+          (previous.inboundRequestId !== inboundRequestId ||
+            previous.reason !== reason ||
+            previous.expectedVersion !== expectedVersion)
+        )
+          throw new Error(
+            'Lần đóng trước chưa rõ kết quả. Đối chiếu yêu cầu và lịch sử trước khi thay đổi nội dung.'
+          )
+        const pending = previous ?? {
+          inboundRequestId,
+          reason,
+          expectedVersion,
+          commandId: crypto.randomUUID(),
+        }
+        sessionStorage.setItem(key, JSON.stringify(pending))
+        setRecovery({ key, command: pending })
+        const cleanup = () => {
+          try {
+            sessionStorage.removeItem(key)
+            setRecovery({ key, command: null })
+          } catch (error) {
+            logger.error(error)
+          }
+        }
+        try {
+          const result = await inboundRequestService.closeRemainingInboundQuantity(
+            inboundRequestId,
+            {
+              reason: pending.reason,
+              expectedVersion: pending.expectedVersion,
+              commandId: pending.commandId,
+            }
+          )
+          cleanup()
+          return result
+        } catch (error) {
+          if (
+            isApiErrorResponse(error) &&
+            [400, 401, 403, 404, 409, 422, 429].includes(error.statusCode)
+          )
+            cleanup()
+          throw error
+        }
+      }
       const request = { reason, expectedVersion, commandId: crypto.randomUUID() }
       if (action === 'withdraw')
         return inboundRequestService.withdrawInboundRequest(inboundRequestId, request)
@@ -368,4 +480,16 @@ export function useReconcileInboundRequestMutation() {
     onSuccess: (_, variables) => invalidate(variables.inboundRequestId),
     onError: logApiError,
   })
+  const currentRecovery = recovery?.key === recoveryKey ? recovery : null
+  return {
+    ...mutation,
+    pendingClose: currentRecovery?.command,
+    recoveryError: currentRecovery?.error,
+    retryPendingClose: async () => {
+      const command = currentRecovery?.command
+      if (!command || !identity || requestId !== command.inboundRequestId)
+        throw new Error('Chưa có lệnh đóng hợp lệ để đối soát.')
+      return mutation.mutateAsync({ ...command, action: 'closeRemaining' })
+    },
+  }
 }
