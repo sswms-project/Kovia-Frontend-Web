@@ -44,7 +44,7 @@ export function ReceiptHistorySheet({ events, receiptCode }: ReceiptHistorySheet
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button type="button" variant="outline" size="sm" aria-label="Xem lịch sử xử lý">
+        <Button type="button" variant="outline" aria-label="Xem lịch sử xử lý">
           <History aria-hidden="true" />
           Lịch sử
         </Button>

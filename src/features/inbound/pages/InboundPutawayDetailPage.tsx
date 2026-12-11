@@ -26,6 +26,7 @@ import { APP_ROUTES } from '@/routes/app-routes'
 import {
   CancelPutawayDialog,
   PutawayForm,
+  PutawayVersionDialog,
   type PutawayEvidenceState,
   type SlotOption,
 } from '../components/PutawayDetailPage'
@@ -158,14 +159,18 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
   const uploadEvidenceMutation = useUploadPutawayEvidenceMutation()
   const cancelMutation = useCancelPutawayTaskMutation()
   const reconcileMutation = useReconcilePutawayCancellationMutation()
+  const [editingSnapshot, setEditingSnapshot] = useState<GoodsReceiptDetail | null>(null)
+  if (receiptQuery.data?.version && editingSnapshot?.id !== receiptId)
+    setEditingSnapshot(receiptQuery.data)
+  const editingReceipt = editingSnapshot?.id === receiptId ? editingSnapshot : receiptQuery.data
   const form = useForm<PutawayFormValues>({
     resolver: zodResolver(putawaySchema),
     mode: 'onChange',
     defaultValues: { lines: [EMPTY_ALLOCATION] },
-    // Điền sẵn dòng cho phần còn phải cất; keepDirtyValues giữ lại những gì người dùng đã sửa khi refetch.
-    values: receiptQuery.data
+    // Keep allocations and their version together; refetch must not reset dirty tracking.
+    values: editingReceipt
       ? {
-          lines: buildInitialAllocations(receiptQuery.data),
+          lines: buildInitialAllocations(editingReceipt),
           overrideReason: '',
           overrideReasonCode: '',
         }
@@ -173,12 +178,8 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
     resetOptions: { keepDirtyValues: true },
   })
   const fieldArray = useFieldArray({ control: form.control, name: 'lines' })
+  const { isDirty } = form.formState
   const draftUser = useAuthStore((state) => state.user)
-  const [editingSnapshot, setEditingSnapshot] = useState<{ id: string; version: string } | null>(
-    null
-  )
-  if (receiptQuery.data?.version && editingSnapshot?.id !== receiptId)
-    setEditingSnapshot({ id: receiptId, version: receiptQuery.data.version })
   const persistenceEnabled =
     !!draftUser &&
     !!receiptQuery.data &&
@@ -198,7 +199,28 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
     enabled: persistenceEnabled,
     parse: (value) => putawayContentSchema.parse(value),
   })
-  const staleContent = !!editingSnapshot && editingSnapshot.version !== receiptQuery.data?.version
+  // A clean form can follow server updates; dirty input keeps its original version until reviewed.
+  if (
+    receiptQuery.data?.version &&
+    !receiptQuery.isError &&
+    !receiptQuery.isFetching &&
+    editingSnapshot?.id === receiptId &&
+    editingSnapshot.version !== receiptQuery.data.version &&
+    !isDirty &&
+    evidenceFiles.length === 0 &&
+    !scanSkipped &&
+    heldSlotNotice === null &&
+    (!persistenceEnabled || contentDraft.phase === 'ready') &&
+    !hasUncertainSubmission &&
+    !mutation.isPending &&
+    !savePlanMutation.isPending &&
+    !isSavingPlan
+  )
+    setEditingSnapshot(receiptQuery.data)
+  const staleContent =
+    persistenceEnabled &&
+    !!editingSnapshot &&
+    editingSnapshot.version !== receiptQuery.data?.version
   const journaledCommand = useRef<string | null>(null)
   const cancelForm = useForm<CancelPutawayTaskFormValues>({
     resolver: zodResolver(cancelPutawayTaskSchema),
@@ -302,7 +324,7 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
     const receipt = receiptQuery.data
     if (!receipt) return
     if (!pendingRequest.current && staleContent) {
-      toast.error('Phiếu đã đổi phiên bản. Tải lại để đối chiếu trước khi cất.')
+      toast.error('Chọn “Đối chiếu bản mới” trước khi cất hàng.')
       return
     }
     if (!pendingRequest.current) {
@@ -430,6 +452,10 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
   // nhiệm vụ; chưa có ai giữ thì mở luôn hộp giao việc.
   async function savePlanAndNotify(receipt: GoodsReceiptDetail) {
     if (savingPlan.current || savePlanMutation.isPending || !hasPlanChanges) return
+    if (staleContent) {
+      toast.error('Chọn “Đối chiếu bản mới” trước khi lưu vị trí.')
+      return
+    }
     const lines = form.getValues('lines')
     const allocation = getPutawayAllocationState(lines, receipt.items, slots)
     if (!allocation.canSavePlan) {
@@ -465,6 +491,19 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
         await contentDraft.confirmed()
         contentDraft.retry()
       }
+      const savedReceipt = queryClient.getQueryData<GoodsReceiptDetail>(
+        queryKeys.goodsReceipts.detail(receiptId)
+      )
+      form.reset(
+        savedReceipt && savedReceipt.version !== receipt.version
+          ? {
+              lines: buildInitialAllocations(savedReceipt),
+              overrideReason: '',
+              overrideReasonCode: '',
+            }
+          : form.getValues(),
+        { keepDirtyValues: false, keepDirty: false }
+      )
       setLastSavedPlan({
         receiptId,
         version: receipt.version,
@@ -545,6 +584,39 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
     setScanSkipped(false)
     setEvidenceFiles([])
     setEvidenceError(null)
+  }
+
+  async function reloadPutawayVersion() {
+    if (
+      hasUncertainSubmission ||
+      pendingRequest.current ||
+      mutation.isPending ||
+      savePlanMutation.isPending ||
+      isSavingPlan ||
+      contentDraft.phase !== 'ready'
+    )
+      return false
+    try {
+      const result = await receiptQuery.refetch({ throwOnError: true })
+      if (!result.data) return false
+      await contentDraft.discard()
+      form.reset(
+        { lines: buildInitialAllocations(result.data), overrideReason: '', overrideReasonCode: '' },
+        { keepDirtyValues: false, keepDirty: false }
+      )
+      setEditingSnapshot(result.data)
+      setHeldSlotNotice(null)
+      setScanSkipped(false)
+      setEvidenceFiles([])
+      setEvidenceError(null)
+      return true
+    } catch (error) {
+      logger.error(error)
+      toast.error(
+        getApiErrorMessage(error, 'Chưa mở được bản mới. Nội dung đang nhập được giữ lại.')
+      )
+      return false
+    }
   }
 
   async function cancelPutaway(values: CancelPutawayTaskFormValues) {
@@ -648,7 +720,16 @@ export default function InboundPutawayDetailPage({ receiptId }: { readonly recei
     <>
       {persistenceEnabled && <FormDraftNotice draft={contentDraft} />}
       {staleContent && (
-        <p role="alert">Phiếu đã thay đổi. Tải lại trang để đối chiếu trước khi tiếp tục.</p>
+        <PutawayVersionDialog
+          disabled={
+            hasUncertainSubmission ||
+            mutation.isPending ||
+            savePlanMutation.isPending ||
+            isSavingPlan ||
+            contentDraft.phase !== 'ready'
+          }
+          onReload={reloadPutawayVersion}
+        />
       )}
       {allowedActionsQuery.data?.allowedActions.includes('IsolateDamage') && (
         <div className="shrink-0 py-3">

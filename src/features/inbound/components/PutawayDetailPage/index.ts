@@ -1,5 +1,6 @@
 export { PutawayForm, type PutawayPlanningState, type SlotOption } from './PutawayForm'
 export { CancelPutawayDialog } from './CancelPutawayDialog'
+export { PutawayVersionDialog } from './PutawayVersionDialog'
 export { PutawayLocationSelect } from './PutawayLocationSelect'
 export { PutawayDeviationPanel } from './PutawayDeviationPanel'
 export type { PutawayEvidenceItem, PutawayEvidenceState } from './PutawayDeviationPanel'
