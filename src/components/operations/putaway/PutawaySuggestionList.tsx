@@ -49,7 +49,7 @@ export function PutawaySuggestionList({
 
   return (
     <div className="flex flex-col gap-2">
-      <ul className="divide-y border">{primary.map(row)}</ul>
+      <ul className="bg-card text-card-foreground divide-y border">{primary.map(row)}</ul>
       {entry.unallocatedQuantity > 0 ? (
         <p className="text-warning text-xs tabular-nums" role="status">
           Còn {formatQuantity(entry.unallocatedQuantity)} {unitName} chưa có vị trí đủ sức chứa.
@@ -72,7 +72,9 @@ export function PutawaySuggestionList({
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up overflow-hidden motion-reduce:animate-none">
-            <ul className="mt-1 divide-y border">{alternates.map(row)}</ul>
+            <ul className="bg-card text-card-foreground mt-1 divide-y border">
+              {alternates.map(row)}
+            </ul>
           </CollapsibleContent>
         </Collapsible>
       ) : null}
