@@ -7,6 +7,9 @@ import { productService } from '../services/product.service'
 import type {
   CategoryResponse,
   ConfigureStockPolicyRequest,
+  DecideLotDateRequest,
+  LotDateRequest,
+  SubmitLotDateRequest,
   CreateProductUnitConversionRequest,
   CreateProductWithConversionsRequest,
   ImportProductsRequest,
@@ -279,10 +282,62 @@ export function useProductLotImpactQuery(id: string, lotId: string | null) {
   })
 }
 
+// Khóa nằm dưới nhánh 'lots' để mọi thay đổi lô cũng làm mới danh sách tờ khai.
+export function useLotDateRequestsQuery(id: string) {
+  return useQuery<LotDateRequest[], ApiErrorResponse>({
+    queryKey: [...queryKeys.products.detail(id), 'lots', 'date-requests'],
+    queryFn: () => productService.getLotDateRequests(id).then((response) => response.data),
+    enabled: Boolean(id),
+  })
+}
+
+export function useSubmitLotDateRequestMutation(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation<unknown, ApiErrorResponse, { lotId: string; request: SubmitLotDateRequest }>({
+    mutationFn: ({ lotId, request }) => productService.submitLotDateRequest(id, lotId, request),
+    // Làm mới cả khi lỗi: có thể người khác vừa gửi trước.
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: [...queryKeys.products.detail(id), 'lots'],
+      }),
+    onError: (error) => logger.error(formatApiError(error)),
+  })
+}
+
+export function useWithdrawLotDateRequestMutation(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation<unknown, ApiErrorResponse, string>({
+    mutationFn: (requestId) => productService.withdrawLotDateRequest(id, requestId),
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: [...queryKeys.products.detail(id), 'lots'],
+      }),
+    onError: (error) => logger.error(formatApiError(error)),
+  })
+}
+
+export function useDecideLotDateRequestMutation(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation<
+    unknown,
+    ApiErrorResponse,
+    { requestId: string; request: DecideLotDateRequest }
+  >({
+    mutationFn: ({ requestId, request }) =>
+      productService.decideLotDateRequest(id, requestId, request),
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: [...queryKeys.products.detail(id), 'lots'],
+      }),
+    onError: (error) => logger.error(formatApiError(error)),
+  })
+}
+
 export function useBlockProductLotMutation(id: string) {
   const queryClient = useQueryClient()
   return useMutation<unknown, ApiErrorResponse, { lotId: string; reason: string }>({
-    mutationFn: ({ lotId, reason }) => productService.blockProductLot(id, lotId, reason),
+    mutationFn: ({ lotId, reason }) =>
+      productService.updateProductLotStatus(id, lotId, 'Blocked', reason),
     onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: [...queryKeys.products.detail(id), 'lots'],
@@ -294,7 +349,8 @@ export function useBlockProductLotMutation(id: string) {
 export function useUnlockProductLotMutation(id: string) {
   const queryClient = useQueryClient()
   return useMutation<unknown, ApiErrorResponse, { lotId: string; reason: string }>({
-    mutationFn: ({ lotId, reason }) => productService.unlockProductLot(id, lotId, reason),
+    mutationFn: ({ lotId, reason }) =>
+      productService.updateProductLotStatus(id, lotId, 'Active', reason),
     onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: [...queryKeys.products.detail(id), 'lots'],

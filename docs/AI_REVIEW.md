@@ -3482,3 +3482,38 @@ Existing hook tests rerun 2/2 PASS, but they spy on invalidation and do not cove
 RT-FE-01 and RT-FE-02: FIXED. The hook cancels a pre-event read once per refresh batch, allows each read to complete, and coalesces subsequent hints into a trailing read. List mode also refreshes active detail queries (goods preview and mounted picking reads), leaving inactive cached details alone. Added a real-query regression with deferred responses verifying intermediate progress, latest trailing result, bounded cancellation and inactive-cache preservation. No changes to quantity, ledger, permissions or form reset behavior. Three focused hook tests PASS. Final regression/typecheck recorded below. No live mobile/web acceptance or deployment performed.
 
 Final verification: FE regression 23/23 PASS; focused hook rerun after TypeScript test strictness adjustment 3/3 PASS; changed-source ESLint PASS; app-source TypeScript external config PASS (exit 0). Whole-repo fixture/generated-route type errors remain outside scope as previously recorded. Final self-review: both Medium findings resolved; no remaining confirmed High/Blocker in the scoped change. GitNexus staged aggregate HIGH for the two stock-issue orchestration pages (eight indexed flows), BE LOW; direct source inspected, index does not cover the new hook. Existing user AGENTS.md/CLAUDE.md/outputs and unrelated BE review note excluded from commits. No live acceptance, push, deployment or DB writes.
+
+## Sửa ngày lô sản phẩm (feat/lot-date-correction) — 2026-12-11
+
+Role: Claude (implementer). State: READY_FOR_CODEX_REVIEW.
+
+- Button "Sửa ngày" and `CorrectLotDatesDialog` on the product lots tab, shown with `products:correct-lot`; needs the backend branch of the same name.
+- Verification: typecheck, eslint on changed files and build passed. Vitest 392 passed, 1 failed in the full run (`InventoryQuickSearch`, passed when rerun alone). GitNexus impact analysis not run (tool unavailable). UI not exercised in a browser.
+- Pre-existing, not changed: lot block, unlock and impact call backend routes that do not exist on `dev` (`PATCH .../status` is what exists).
+
+### Follow-up cùng nhánh: khóa, mở khóa, ảnh hưởng
+
+- Block/unlock now call `PATCH .../status` with a reason; impact lists holding documents. Unlock button follows `products:unlock-lot`. This supersedes the "pre-existing, not changed" line above.
+- Verification: typecheck, eslint on changed files and build passed. Full Vitest under load had timing failures in unrelated files (3 of 393 with a 30s timeout); the two affected test paths passed when run alone. UI not exercised in a browser.
+
+### Round: tờ khai sửa hạn lô — 2026-12-11
+
+State: READY_FOR_CODEX_REVIEW.
+
+- "Sửa ngày" replaced by a declaration dialog (warehouse, dates, reason, evidence, confirmation) and a declaration list with approve/reject on the lots tab. Lot actions moved into a row menu.
+- Typecheck, eslint on changed files and build passed. Vitest 392 passed, 1 timing failure in `InventoryQuickSearch` (known flaky in this run). The new flow is not exercised in a browser.
+
+### Review fixes — 2026-12-11
+
+- Withdraw button; "Khai sửa hạn" hidden for lots without stock; warehouse loading/error/empty states; past-expiry warning; list refreshes after a failed submit.
+- Typecheck, eslint and build passed; Vitest 392 passed, 1 known flaky `InventoryQuickSearch` test. Checked in the browser as the seeded staff account.
+
+### Header overflow — 2026-12-11
+
+- `UserMenu`: name and role show from `lg` only and truncate; the header no longer overflows around 640–770px.
+- Checked in the browser at 375, 768 and 1024px. Delegated manager approval also checked in the browser (blocked for an unassigned warehouse, allowed for an assigned one).
+
+### Lot date declaration evidence — 2026-12-11
+
+- Evidence upload/download for lot date declarations now uses the product endpoints, so it no longer needs `inventory:view`. Requires the backend change on the same branch.
+- Checked: `tsc --noEmit`, ESLint, product Vitest (14/14), and the declare → download → withdraw flow in the browser against the local backend.
