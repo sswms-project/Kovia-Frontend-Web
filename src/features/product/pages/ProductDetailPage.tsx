@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import {
@@ -38,6 +38,7 @@ import {
   ProductDetailSidebar,
   ProductBarcodePanel,
   ProductSuppliersPanel,
+  LotDateRequests,
   ProductLotsPanel,
   ProductWarehousePoliciesPanel,
   ProductUnitConversionsPanel,
@@ -141,6 +142,8 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
   const impactQuery = useProductLotImpactQuery(productId, impactLotId)
   const blockLotMutation = useBlockProductLotMutation(productId)
   const unlockLotMutation = useUnlockProductLotMutation(productId)
+  const [declareLot, setDeclareLot] = useState<ProductLot | null>(null)
+  const closeDeclare = useCallback(() => setDeclareLot(null), [])
   const unitsQuery = useUnitsQuery(isEditOpen || isConversionOpen, 'Active')
   const categoriesQuery = useCategoriesQuery(isEditOpen, 'Active')
   const conversionForm = useForm<ProductUnitConversionFormValues>({
@@ -179,7 +182,8 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
     canUpdate &&
     (meQuery.data?.role === USER_ROLES.TenantOwner ||
       meQuery.data?.role === USER_ROLES.WarehouseManager)
-  const canUnlockLot = canUpdate && meQuery.data?.role === USER_ROLES.TenantOwner
+  const canUnlockLot = canUpdate && permissions.has(P.PRODUCTS_UNLOCK_LOT)
+  const canCorrectLotDates = permissions.has(P.PRODUCTS_CORRECT_LOT)
   const canConfigureStockPolicy = permissions.has(P.PRODUCTS_CONFIGURE_POLICY)
   const canGenerateBarcode = permissions.has(P.PRODUCTS_GENERATE_BARCODE)
   const canManageConversions = permissions.has(P.UNITS_MANAGE)
@@ -742,9 +746,12 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
                 isError={lotsQuery.isError}
                 impact={impactQuery.data ?? null}
                 isImpactLoading={impactQuery.isLoading}
+                isImpactError={impactQuery.isError}
                 isUpdating={blockLotMutation.isPending || unlockLotMutation.isPending}
                 canBlock={canBlockLot}
                 canUnlock={canUnlockLot}
+                canCorrectDates={canCorrectLotDates}
+                onDeclareDates={setDeclareLot}
                 onWarehouseChange={setLotWarehouseId}
                 onStatusChange={setLotStatus}
                 onOnlyAvailableChange={setOnlyAvailableLots}
@@ -753,6 +760,11 @@ export default function ProductDetailPage({ productId }: ProductDetailPageProps)
                 onInspectImpact={(lot) => setImpactLotId(lot.id)}
                 onBlock={(lot, reason) => void handleBlockLot(lot, reason)}
                 onUnlock={(lot, reason) => void handleUnlockLot(lot, reason)}
+              />
+              <LotDateRequests
+                productId={productId}
+                declareLot={declareLot}
+                onCloseDeclare={closeDeclare}
               />
             </TabsContent>
           ) : null}
