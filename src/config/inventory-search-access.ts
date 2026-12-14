@@ -13,7 +13,6 @@ export function canUseInventoryQuickSearch(
 ): boolean {
   return Boolean(
     user &&
-    user.role &&
     user.role !== USER_ROLES.SystemAdmin &&
     user.tenantId &&
     user.permissions.includes(P.INVENTORY_VIEW)

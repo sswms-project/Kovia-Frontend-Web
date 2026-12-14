@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { InventoryQuickSearch } from './InventoryQuickSearch'
 import { inventoryQuickSearchService } from '../../services/inventory-quick-search.service'
 
-const session = vi.hoisted(() => ({ allowed: true, role: 'Tenant Owner' }))
+const session = vi.hoisted(() => ({ allowed: true, role: 'Tenant Owner' as string | null }))
 const navigation = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('next/link', () => ({
   default: ({
@@ -105,6 +105,15 @@ it('hides quick search from System Admin even with tenant inventory permission',
   expect(screen.queryByLabelText('Tìm nhanh hàng hóa')).not.toBeInTheDocument()
   expect(inventoryQuickSearchService.search).not.toHaveBeenCalled()
   expect(inventoryQuickSearchService.warehouses).not.toHaveBeenCalled()
+})
+
+it('allows a null role only when tenant and inventory permission are present', () => {
+  session.role = null
+  const view = mount()
+  expect(screen.getByLabelText('Tìm nhanh hàng hóa')).toBeInTheDocument()
+  session.allowed = false
+  view.rerender(view.content())
+  expect(screen.queryByLabelText('Tìm nhanh hàng hóa')).not.toBeInTheDocument()
 })
 
 it.each(['Warehouse Manager', 'Warehouse Staff'])(

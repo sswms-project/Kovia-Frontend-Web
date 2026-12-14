@@ -180,19 +180,37 @@ export function useFormDraft<T extends FieldValues>(options: Options<T>) {
         readVerified.current = true
         persistentRevision.current = value?.revision ?? null
         revision.current = value?.revision ?? null
+        let emptyContent = false
+        let invalidContent = false
+        if (
+          isRestorableDraft(value) &&
+          value?.kind === 'content' &&
+          value.version === options.version &&
+          latest.current.hasContent
+        ) {
+          try {
+            emptyContent =
+              latest.current.hasContent(latest.current.parse(value.values), value.defaults) ===
+              false
+          } catch {
+            invalidContent = true
+          }
+        }
         report({
           phase:
-            !isRestorableDraft(value) ||
-            (value?.kind === 'content' &&
-              value.version === options.version &&
-              latest.current.hasContent?.(latest.current.parse(value.values), value.defaults) ===
-                false)
+            !isRestorableDraft(value) || emptyContent
               ? 'ready'
               : value?.kind === 'pending'
                 ? 'pending'
                 : value?.version !== options.version
                   ? 'stale'
                   : 'choice',
+          ...(invalidContent
+            ? {
+                error:
+                  'Bản lưu không còn phù hợp với biểu mẫu. Bạn có thể bỏ bản lưu để nhập lại; dữ liệu trên máy chủ không thay đổi.',
+              }
+            : {}),
         })
       })
       .catch((error) =>
@@ -285,9 +303,20 @@ export function useFormDraft<T extends FieldValues>(options: Options<T>) {
         phase.current = 'ready'
         publish({ phase: 'ready', savedAt: record.current.savedAt })
       } catch (error) {
+        const contentRecord = record.current?.kind === 'content'
+        const recoveryPhase = contentRecord
+          ? record.current?.version === options.version
+            ? 'choice'
+            : 'stale'
+          : 'error'
+        phase.current = recoveryPhase
         publish({
-          phase: 'error',
-          error: error instanceof Error ? error.message : 'Không khôi phục được bản lưu.',
+          phase: recoveryPhase,
+          error: contentRecord
+            ? 'Không khôi phục được nội dung bản lưu. Bạn có thể bỏ bản lưu để nhập lại; dữ liệu trên máy chủ không thay đổi.'
+            : error instanceof Error
+              ? error.message
+              : 'Không khôi phục được bản lưu.',
         })
       }
     },

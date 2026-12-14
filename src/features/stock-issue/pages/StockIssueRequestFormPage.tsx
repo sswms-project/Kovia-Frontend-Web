@@ -179,10 +179,13 @@ export default function StockIssueRequestFormPage({
     getContentDefaults: isEditing
       ? undefined
       : () => stockIssueDraftDefaultsSchema.parse(form.formState.defaultValues),
-    onRestoreDefaults: (value) => {
-      const defaults = stockIssueDraftDefaultsSchema.safeParse(value)
-      if (defaults.success) form.reset({ ...form.getValues(), ...defaults.data })
-    },
+    onRestoreDefaults: isEditing
+      ? undefined
+      : (value) => {
+          const defaults = stockIssueDraftDefaultsSchema.safeParse(value)
+          // First restore the comparison baseline; useFormDraft then restores the edited values.
+          if (defaults.success) form.reset({ ...form.getValues(), ...defaults.data })
+        },
   })
   const warehousesQuery = useWarehousesQuery({
     top: LOOKUP_PAGE_SIZE,

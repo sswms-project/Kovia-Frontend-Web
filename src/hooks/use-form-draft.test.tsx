@@ -177,6 +177,43 @@ it('skips recovery for legacy content containing only ignored defaults', async (
   expect(f.result.current.form.getValues().code).toBe('')
 })
 
+it('keeps malformed content discardable at read and after a failed restore', async () => {
+  stored = {
+    schemaVersion: 1,
+    key: 'scope',
+    revision: 'bad',
+    version: 'v1',
+    savedAt: Date.now(),
+    kind: 'content',
+    values: { code: 42 },
+  }
+  const f = setup(() => true)
+  await waitFor(() => expect(f.result.current.draft.phase).toBe('choice'))
+  expect(f.result.current.draft.error).not.toContain('invalid_type')
+  await expect(f.result.current.draft.beforeSubmit('Create')).rejects.toThrow()
+  act(() => f.result.current.draft.restore())
+  expect(f.result.current.draft.phase).toBe('choice')
+  await act(() => f.result.current.draft.discard())
+  expect(stored?.kind).toBe('deleted')
+  expect(f.result.current.draft.phase).toBe('ready')
+})
+
+it('keeps malformed pending payloads blocked without trying to parse or discard them', async () => {
+  stored = {
+    schemaVersion: 1,
+    key: 'scope',
+    revision: 'pending',
+    version: 'v1',
+    savedAt: Date.now(),
+    kind: 'pending',
+    values: undefined,
+  }
+  const f = setup(() => true)
+  await waitFor(() => expect(f.result.current.draft.phase).toBe('pending'))
+  await expect(f.result.current.draft.discard()).rejects.toThrow()
+  expect(formDraftStorage.write).not.toHaveBeenCalled()
+})
+
 it('clears empty content on autosave and explicit keep without filtering pending commands', async () => {
   const f = setup(() => false)
   await waitFor(() => expect(f.result.current.draft.phase).toBe('ready'))

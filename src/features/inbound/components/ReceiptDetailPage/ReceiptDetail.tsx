@@ -15,8 +15,8 @@ import {
 import type { Route } from 'next'
 import Link from 'next/link'
 import { useState } from 'react'
-import { OperationalListPanel } from '@/components/operations/OperationalListPanel'
 import { toast } from 'sonner'
+import { OperationalListPanel } from '@/components/operations/OperationalListPanel'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -270,6 +270,7 @@ export function ReceiptDetail({
           </section>
         ) : null}
 
+        {/* Keep a usable data viewport at high zoom; the workspace scrolls when metadata exceeds the screen. */}
         <Tabs defaultValue="items" className="flex min-h-64 min-w-0 flex-1 flex-col">
           <TabsList
             variant="line"
