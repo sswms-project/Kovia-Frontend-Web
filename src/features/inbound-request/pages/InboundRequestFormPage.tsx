@@ -29,7 +29,10 @@ import { logger } from '@/lib/logger'
 import { axiosClient } from '@/lib/axios'
 import { useFormDraft } from '@/hooks/use-form-draft'
 import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
-import { inboundRequestDraftSchema } from '../schemas/inbound-request-draft.schema'
+import {
+  inboundRequestDraftSchema,
+  hasInboundRequestDraftContent,
+} from '../schemas/inbound-request-draft.schema'
 import { USER_ROLES } from '@/config/roles'
 import { P } from '@/config/permissionCodes'
 import { useMeQuery } from '@/features/auth/hooks/use-auth'
@@ -181,6 +184,7 @@ export default function InboundRequestFormPage({
         ? !!detailQuery.data && !!actionsQuery.data?.allowedActions.includes('Update')
         : !!meQuery.data?.permissions.includes(P.INBOUND_REQUESTS_CREATE)),
     parse: (values) => inboundRequestDraftSchema.parse(values),
+    hasContent: isEditing ? undefined : hasInboundRequestDraftContent,
   })
   const canSaveAndSelfApprove =
     actionsQuery.data?.allowedActions.includes('UpdateAndSelfApprove') ?? false
@@ -296,12 +300,17 @@ export default function InboundRequestFormPage({
 
   useEffect(() => {
     function warnBeforeUnload(event: BeforeUnloadEvent) {
-      if (!form.formState.isDirty && !codeForm.formState.isDirty) return
+      if (
+        isEditing
+          ? !form.formState.isDirty && !codeForm.formState.isDirty
+          : !hasInboundRequestDraftContent(form.getValues())
+      )
+        return
       event.preventDefault()
     }
     window.addEventListener('beforeunload', warnBeforeUnload)
     return () => window.removeEventListener('beforeunload', warnBeforeUnload)
-  }, [form.formState.isDirty, codeForm.formState.isDirty])
+  }, [form, form.formState.isDirty, codeForm.formState.isDirty, isEditing])
 
   async function save(values: InboundRequestFormValues, shouldSubmit: boolean) {
     if (shouldSubmit && isPastInboundExpectedDate(values.expectedDate)) {
@@ -402,7 +411,11 @@ export default function InboundRequestFormPage({
   }
 
   function handleCancel() {
-    if (form.formState.isDirty || codeForm.formState.isDirty) {
+    if (
+      isEditing
+        ? form.formState.isDirty || codeForm.formState.isDirty
+        : hasInboundRequestDraftContent(form.getValues())
+    ) {
       setShowLeaveDialog(true)
       return
     }

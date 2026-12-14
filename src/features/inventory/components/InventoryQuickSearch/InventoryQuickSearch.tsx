@@ -10,6 +10,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { APP_ROUTES } from '@/routes/app-routes'
 import { P } from '@/config/permissionCodes'
+import { canUseInventoryQuickSearch } from '@/config/inventory-search-access'
 import { useMeQuery } from '@/features/auth/hooks/use-auth'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { WarehouseLocationMapButton } from '@/features/warehouse/components/WarehouseLocationMap'
@@ -20,8 +21,7 @@ import { getApiErrorMessage, isApiErrorResponse } from '@/lib/api-error'
 
 export function InventoryQuickSearch() {
   const me = useMeQuery()
-  if (!me.isSuccess || !me.data.tenantId || !me.data.permissions.includes(P.INVENTORY_VIEW))
-    return null
+  if (!me.isSuccess || !canUseInventoryQuickSearch(me.data)) return null
   const scope = JSON.stringify([
     me.data.tenantId,
     me.data.id,

@@ -389,7 +389,7 @@ export function InboundRequestDetail({
               onClick={() => setConfirmationAction(INBOUND_REQUEST_ACTION.Approve)}
             >
               <Check aria-hidden="true" />
-              Chỉ phê duyệt
+              Phê duyệt
             </Button>
           ) : null}
           {canMailSupplier && allowedActions.includes(INBOUND_REQUEST_ACTION.ApproveAndSend) ? (
