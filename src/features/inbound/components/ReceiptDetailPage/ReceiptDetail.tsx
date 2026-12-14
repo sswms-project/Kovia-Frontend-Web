@@ -15,6 +15,7 @@ import {
 import type { Route } from 'next'
 import Link from 'next/link'
 import { useState } from 'react'
+import { OperationalListPanel } from '@/components/operations/OperationalListPanel'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -245,12 +246,12 @@ export function ReceiptDetail({
         </div>
       </header>
 
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4 max-md:min-h-fit">
+      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4">
         <ReceiptOverview receipt={receipt} />
 
         {showPutAwayProgress ? (
           <section
-            className="bg-card flex flex-col gap-2 border px-4 py-3"
+            className="bg-card flex shrink-0 flex-col gap-2 border px-4 py-3"
             aria-label="Tiến độ cất hàng"
           >
             <div className="flex items-baseline justify-between gap-2 text-sm">
@@ -269,10 +270,7 @@ export function ReceiptDetail({
           </section>
         ) : null}
 
-        <Tabs
-          defaultValue="items"
-          className="flex min-h-0 min-w-0 flex-1 flex-col max-md:min-h-fit"
-        >
+        <Tabs defaultValue="items" className="flex min-h-64 min-w-0 flex-1 flex-col">
           <TabsList
             variant="line"
             className="w-full shrink-0 justify-start overflow-x-auto overflow-y-hidden"
@@ -287,8 +285,11 @@ export function ReceiptDetail({
             {hasPutAwayDetails ? <TabsTrigger value="putaway">Lịch sử cất hàng</TabsTrigger> : null}
           </TabsList>
 
-          <div className="bg-card min-h-0 min-w-0 flex-1 overflow-hidden border max-md:min-h-fit">
-            <div className="border-b px-4 py-3">
+          <OperationalListPanel
+            className="rounded-none max-md:min-h-0"
+            aria-label="Chi tiết hàng hóa trên phiếu nhận"
+          >
+            <div className="shrink-0 border-b px-4 py-3">
               <p className="text-muted-foreground text-xs">
                 Số lượng hỏng không được đưa vào cất hàng.
               </p>
@@ -318,7 +319,7 @@ export function ReceiptDetail({
                 />
               </TabsContent>
             ) : null}
-          </div>
+          </OperationalListPanel>
         </Tabs>
       </div>
 

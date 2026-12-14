@@ -39,7 +39,11 @@ import { useMeQuery } from '@/features/auth/hooks/use-auth'
 import { P } from '@/config/permissionCodes'
 import { useFormDraft } from '@/hooks/use-form-draft'
 import { FormDraftNotice } from '@/components/forms/FormDraftNotice'
-import { stockIssueContentSchema } from '../schemas/stock-issue-content.schema'
+import {
+  stockIssueContentSchema,
+  stockIssueDraftDefaultsSchema,
+  hasStockIssueDraftContent,
+} from '../schemas/stock-issue-content.schema'
 import { APP_ROUTES } from '@/routes/app-routes'
 import {
   STOCK_ISSUE_ATTACHMENT_EXTENSIONS,
@@ -171,6 +175,14 @@ export default function StockIssueRequestFormPage({
           canEditStockIssueRequest(detailQuery.data.status)
         : !!meQuery.data?.permissions.includes(P.STOCK_ISSUE_REQUESTS_CREATE)),
     parse: (value) => stockIssueContentSchema.parse(value),
+    hasContent: isEditing ? undefined : hasStockIssueDraftContent,
+    getContentDefaults: isEditing
+      ? undefined
+      : () => stockIssueDraftDefaultsSchema.parse(form.formState.defaultValues),
+    onRestoreDefaults: (value) => {
+      const defaults = stockIssueDraftDefaultsSchema.safeParse(value)
+      if (defaults.success) form.reset({ ...form.getValues(), ...defaults.data })
+    },
   })
   const warehousesQuery = useWarehousesQuery({
     top: LOOKUP_PAGE_SIZE,
@@ -288,12 +300,17 @@ export default function StockIssueRequestFormPage({
 
   useEffect(() => {
     function warnBeforeUnload(event: BeforeUnloadEvent) {
-      if (!form.formState.isDirty) return
+      if (
+        isEditing
+          ? !form.formState.isDirty
+          : !hasStockIssueDraftContent(form.getValues(), form.formState.defaultValues)
+      )
+        return
       event.preventDefault()
     }
     window.addEventListener('beforeunload', warnBeforeUnload)
     return () => window.removeEventListener('beforeunload', warnBeforeUnload)
-  }, [form.formState.isDirty])
+  }, [form, form.formState.isDirty, isEditing])
 
   const warehouseOptions = (warehousesQuery.data?.items ?? []).map((warehouse) => ({
     value: warehouse.id,
@@ -507,7 +524,12 @@ export default function StockIssueRequestFormPage({
   }
 
   function handleCancel() {
-    if (form.formState.isDirty) setShowLeaveDialog(true)
+    if (
+      isEditing
+        ? form.formState.isDirty
+        : hasStockIssueDraftContent(form.getValues(), form.formState.defaultValues)
+    )
+      setShowLeaveDialog(true)
     else leavePage()
   }
 
