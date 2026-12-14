@@ -20,7 +20,10 @@ interface ReceiptItemsTableProps {
 export function ReceiptItemsTable({ items }: ReceiptItemsTableProps) {
   return (
     <>
-      <ul className="divide-y md:hidden" aria-label="Hàng hóa thực nhận">
+      <ul
+        className="min-h-0 flex-1 divide-y overflow-y-auto md:hidden"
+        aria-label="Hàng hóa thực nhận"
+      >
         {items.map((item) => (
           <li key={item.id} className="flex flex-col gap-2 p-4">
             <div>

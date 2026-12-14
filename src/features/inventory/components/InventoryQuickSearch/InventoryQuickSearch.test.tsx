@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { InventoryQuickSearch } from './InventoryQuickSearch'
 import { inventoryQuickSearchService } from '../../services/inventory-quick-search.service'
 
-const session = vi.hoisted(() => ({ allowed: true }))
+const session = vi.hoisted(() => ({ allowed: true, role: 'Tenant Owner' as string | null }))
 const navigation = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('next/link', () => ({
   default: ({
@@ -43,6 +43,7 @@ vi.mock('@/features/auth/hooks/use-auth', () => ({
     dataUpdatedAt: 1,
     data: {
       id: 'user',
+      role: session.role,
       tenantId: 'tenant',
       permissions: session.allowed ? ['inventory:view'] : [],
     },
@@ -81,6 +82,7 @@ function mount() {
 }
 beforeEach(() => {
   session.allowed = true
+  session.role = 'Tenant Owner'
   vi.mocked(inventoryQuickSearchService.warehouses).mockResolvedValue([
     { id: 'w', warehouseCode: 'DN', warehouseName: 'Đà Nẵng', canManageWarehouse: true },
   ])
@@ -96,6 +98,32 @@ afterEach(() => {
   cleanup()
   vi.clearAllMocks()
 })
+
+it('hides quick search from System Admin even with tenant inventory permission', () => {
+  session.role = 'System Admin'
+  mount()
+  expect(screen.queryByLabelText('Tìm nhanh hàng hóa')).not.toBeInTheDocument()
+  expect(inventoryQuickSearchService.search).not.toHaveBeenCalled()
+  expect(inventoryQuickSearchService.warehouses).not.toHaveBeenCalled()
+})
+
+it('allows a null role only when tenant and inventory permission are present', () => {
+  session.role = null
+  const view = mount()
+  expect(screen.getByLabelText('Tìm nhanh hàng hóa')).toBeInTheDocument()
+  session.allowed = false
+  view.rerender(view.content())
+  expect(screen.queryByLabelText('Tìm nhanh hàng hóa')).not.toBeInTheDocument()
+})
+
+it.each(['Warehouse Manager', 'Warehouse Staff'])(
+  'keeps quick search for %s with inventory permission',
+  (role) => {
+    session.role = role
+    mount()
+    expect(screen.getByLabelText('Tìm nhanh hàng hóa')).toBeInTheDocument()
+  }
+)
 
 it('does not read stock until opened with a keyword; searches after debounce', async () => {
   mount()

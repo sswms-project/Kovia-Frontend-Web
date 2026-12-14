@@ -25,3 +25,16 @@ export const inboundRequestDraftSchema = z.object({
     )
     .max(500),
 })
+
+export function hasInboundRequestDraftContent(values: z.infer<typeof inboundRequestDraftSchema>) {
+  return Boolean(
+    values.warehouseId.trim() ||
+    values.receivingAssignedTo?.trim() ||
+    values.sourceType !== 'Supplier' ||
+    values.supplierId.trim() ||
+    values.sourceName.trim() ||
+    values.sourceReference.trim() ||
+    values.expectedDate.trim() ||
+    values.lines.some((line) => line.productId.trim() || line.unitId.trim() || line.quantity !== 1)
+  )
+}

@@ -4,6 +4,12 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/stores/auth.store'
 import { formDraftStorage, type FormDraftRecord } from '@/lib/form-draft-storage'
 import { useFormDraft } from './use-form-draft'
+import {
+  stockIssueContentSchema,
+  stockIssueDraftDefaultsSchema,
+  hasStockIssueDraftContent,
+} from '@/features/stock-issue/schemas/stock-issue-content.schema'
+import { toOperationalDateTimeInput } from '@/lib/operational-date-time'
 
 vi.mock('@/lib/form-draft-storage', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/form-draft-storage')>()
@@ -32,7 +38,7 @@ beforeEach(() => {
     return stored
   })
 })
-function setup() {
+function setup(hasContent?: (values: { code: string }) => boolean) {
   return renderHook(
     ({ version, enabled }) => {
       const form = useForm({ defaultValues: { code: '' } })
@@ -41,6 +47,7 @@ function setup() {
         scope: 'scope',
         version,
         enabled,
+        hasContent,
         parse: (value) => {
           if (
             !value ||
@@ -64,6 +71,172 @@ it('does not persist server hydration; saves edits only after readiness', async 
   expect(formDraftStorage.write).not.toHaveBeenCalled()
   act(() => f.result.current.form.setValue('code', 'edited', { shouldDirty: true }))
   await waitFor(() => expect(stored?.values).toEqual({ code: 'edited' }), { timeout: 1500 })
+})
+
+const emptyIssue = {
+  stockIssueRequestCode: '',
+  warehouseId: '',
+  stockRecipientId: '',
+  purpose: '',
+  referenceCode: '',
+  note: '',
+  issueDate: '2026-12-14T09:00',
+  lines: [{ productId: '', unitId: '', note: '', quantity: 1 }],
+}
+function setupIssue() {
+  return renderHook(() => {
+    const form = useForm({ defaultValues: emptyIssue })
+    const draft = useFormDraft({
+      form,
+      scope: 'scope',
+      version: 'v1',
+      enabled: true,
+      parse: (value) => stockIssueContentSchema.parse(value),
+      hasContent: hasStockIssueDraftContent,
+      getContentDefaults: () => stockIssueDraftDefaultsSchema.parse(form.formState.defaultValues),
+      onRestoreDefaults: (value) => {
+        const parsed = stockIssueDraftDefaultsSchema.safeParse(value)
+        if (parsed.success) form.reset({ ...form.getValues(), ...parsed.data })
+      },
+    })
+    return { form, draft }
+  })
+}
+
+it('restores a date-only edit with its custom code against the original defaults', async () => {
+  const f = setupIssue()
+  await waitFor(() => expect(f.result.current.draft.phase).toBe('ready'))
+  const editedDate = toOperationalDateTimeInput(new Date().toISOString())
+  act(() => {
+    f.result.current.form.setValue('stockIssueRequestCode', 'CUSTOM-001')
+    f.result.current.form.setValue('issueDate', editedDate)
+  })
+  await waitFor(() => expect(stored?.kind).toBe('content'), { timeout: 1500 })
+  expect(stored?.defaults).toEqual({
+    warehouseId: '',
+    stockRecipientId: '',
+    issueDate: emptyIssue.issueDate,
+  })
+  f.unmount()
+  const reopened = setupIssue()
+  await waitFor(() => expect(reopened.result.current.draft.phase).toBe('choice'))
+  act(() => reopened.result.current.draft.restore())
+  expect(reopened.result.current.form.getValues()).toMatchObject({
+    issueDate: editedDate,
+    stockIssueRequestCode: 'CUSTOM-001',
+  })
+})
+
+it('ignores inherited create-next defaults and retains them through restore and clearing edits', async () => {
+  const f = setupIssue()
+  await waitFor(() => expect(f.result.current.draft.phase).toBe('ready'))
+  act(() => f.result.current.form.reset({ ...emptyIssue, warehouseId: 'w', stockRecipientId: 'r' }))
+  act(() => f.result.current.form.setValue('stockIssueRequestCode', 'NEXT'))
+  await waitFor(() => expect(stored?.kind).toBe('deleted'), { timeout: 1500 })
+  act(() => f.result.current.form.setValue('note', 'Giao buổi chiều'))
+  await waitFor(() => expect(stored?.kind).toBe('content'), { timeout: 1500 })
+  f.unmount()
+  const reopened = setupIssue()
+  await waitFor(() => expect(reopened.result.current.draft.phase).toBe('choice'))
+  act(() => reopened.result.current.draft.restore())
+  expect(reopened.result.current.form.formState.defaultValues).toMatchObject({
+    warehouseId: 'w',
+    stockRecipientId: 'r',
+  })
+  act(() => reopened.result.current.form.setValue('note', ''))
+  await waitFor(() => expect(stored?.kind).toBe('deleted'), { timeout: 1500 })
+})
+
+it('preserves legacy stock issue content without provable defaults', async () => {
+  stored = {
+    schemaVersion: 1,
+    key: 'scope',
+    revision: 'r1',
+    version: 'v1',
+    savedAt: Date.now(),
+    kind: 'content',
+    values: { ...emptyIssue, stockIssueRequestCode: 'OLD' },
+  }
+  const f = setupIssue()
+  await waitFor(() => expect(f.result.current.draft.phase).toBe('choice'))
+  expect(formDraftStorage.write).not.toHaveBeenCalled()
+})
+
+it('skips recovery for legacy content containing only ignored defaults', async () => {
+  stored = {
+    schemaVersion: 1,
+    key: 'scope',
+    revision: 'r1',
+    version: 'v1',
+    savedAt: Date.now(),
+    kind: 'content',
+    values: { code: 'AUTO' },
+  }
+  const f = setup(() => false)
+  await waitFor(() => expect(f.result.current.draft.phase).toBe('ready'))
+  expect(f.result.current.form.getValues().code).toBe('')
+})
+
+it('keeps malformed content discardable at read and after a failed restore', async () => {
+  stored = {
+    schemaVersion: 1,
+    key: 'scope',
+    revision: 'bad',
+    version: 'v1',
+    savedAt: Date.now(),
+    kind: 'content',
+    values: { code: 42 },
+  }
+  const f = setup(() => true)
+  await waitFor(() => expect(f.result.current.draft.phase).toBe('choice'))
+  expect(f.result.current.draft.error).not.toContain('invalid_type')
+  await expect(f.result.current.draft.beforeSubmit('Create')).rejects.toThrow()
+  act(() => f.result.current.draft.restore())
+  expect(f.result.current.draft.phase).toBe('choice')
+  await act(() => f.result.current.draft.discard())
+  expect(stored?.kind).toBe('deleted')
+  expect(f.result.current.draft.phase).toBe('ready')
+})
+
+it('keeps malformed pending payloads blocked without trying to parse or discard them', async () => {
+  stored = {
+    schemaVersion: 1,
+    key: 'scope',
+    revision: 'pending',
+    version: 'v1',
+    savedAt: Date.now(),
+    kind: 'pending',
+    values: undefined,
+  }
+  const f = setup(() => true)
+  await waitFor(() => expect(f.result.current.draft.phase).toBe('pending'))
+  await expect(f.result.current.draft.discard()).rejects.toThrow()
+  expect(formDraftStorage.write).not.toHaveBeenCalled()
+})
+
+it('clears empty content on autosave and explicit keep without filtering pending commands', async () => {
+  const f = setup(() => false)
+  await waitFor(() => expect(f.result.current.draft.phase).toBe('ready'))
+  act(() => f.result.current.form.setValue('code', 'AUTO', { shouldDirty: true }))
+  await waitFor(() => expect(stored?.kind).toBe('deleted'), { timeout: 1500 })
+  await act(() => f.result.current.draft.keep())
+  expect(stored?.kind).toBe('deleted')
+})
+
+it('never ignores a pending marker even when its content is only defaults', async () => {
+  stored = {
+    schemaVersion: 1,
+    key: 'scope',
+    revision: 'r1',
+    version: 'v1',
+    savedAt: Date.now(),
+    kind: 'pending',
+    values: { content: { code: 'AUTO' } },
+  }
+  const f = setup(() => false)
+  await waitFor(() => expect(f.result.current.draft.phase).toBe('pending'))
+  await expect(f.result.current.draft.beforeSubmit('replacement')).rejects.toThrow()
+  expect(formDraftStorage.write).not.toHaveBeenCalled()
 })
 it('restores only after explicit choice and never posts a command', async () => {
   stored = {

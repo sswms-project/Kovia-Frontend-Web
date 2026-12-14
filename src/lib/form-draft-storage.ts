@@ -8,6 +8,7 @@ const draftRecordSchema = z.object({
   savedAt: z.number(),
   kind: z.enum(['content', 'pending', 'deleted']),
   values: z.unknown(),
+  defaults: z.unknown().optional(),
 })
 export type FormDraftRecord = z.infer<typeof draftRecordSchema>
 export class DraftConflictError extends Error {
