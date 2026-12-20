@@ -50,6 +50,7 @@ import type {
   StockDiscrepancyType,
 } from '../../types/inventory.types'
 import { InventoryWorkspaceNavigation } from '../InventoryWorkspaceNavigation'
+import { STOCK_DISCREPANCY_STATUS_LABELS } from '../../utils/inventory-format'
 
 interface Props {
   readonly permissions: readonly string[]
@@ -218,12 +219,11 @@ export function StockDiscrepancyDirectory(props: Props) {
               }
             >
               <NativeSelectOption value="">Tất cả trạng thái</NativeSelectOption>
-              <NativeSelectOption value="PendingReview">Chờ xem xét</NativeSelectOption>
-              <NativeSelectOption value="EvidenceRequested">Chờ bằng chứng</NativeSelectOption>
-              <NativeSelectOption value="FollowUpPending">Đang xử lý tiếp</NativeSelectOption>
-              <NativeSelectOption value="Resolved">Đã xử lý</NativeSelectOption>
-              <NativeSelectOption value="Rejected">Từ chối</NativeSelectOption>
-              <NativeSelectOption value="Duplicate">Trùng lặp</NativeSelectOption>
+              {Object.entries(STOCK_DISCREPANCY_STATUS_LABELS).map(([value, label]) => (
+                <NativeSelectOption key={value} value={value}>
+                  {label}
+                </NativeSelectOption>
+              ))}
             </NativeSelect>
           </Field>
           <Field className="w-full sm:w-40">
@@ -281,7 +281,9 @@ export function StockDiscrepancyDirectory(props: Props) {
                     </TableCell>
                     <TableCell className="font-mono">{item.observedDifference}</TableCell>
                     <TableCell>
-                      <Badge variant="outline">{item.status}</Badge>
+                      <Badge variant="outline">
+                        {STOCK_DISCREPANCY_STATUS_LABELS[item.status] ?? 'Chưa xác định'}
+                      </Badge>
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-2">

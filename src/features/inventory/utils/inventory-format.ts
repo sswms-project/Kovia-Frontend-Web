@@ -3,6 +3,7 @@ import type {
   DamageDisposition,
   InventoryEligibilityStatus,
   QualityStatus,
+  StockDiscrepancyStatus,
 } from '../types/inventory.types'
 
 export function formatInventoryLocation(location: {
@@ -23,6 +24,14 @@ export function formatInventoryLocation(location: {
 
 export function formatInventoryQuantity(value: number): string {
   return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(value)
+}
+
+export function formatAbcCalculationBasis(value: string): string {
+  const labels: Record<string, string> = {
+    IssuedQuantity: 'Số lượng đã xuất',
+    IssueActivityCount: 'Số lượt xuất kho',
+  }
+  return labels[value] ?? (value || 'Chưa xác định')
 }
 
 export function formatQualityStatus(value: QualityStatus): string {
@@ -63,6 +72,15 @@ export function formatInventoryDateOnly(value: string): string {
 export const DAMAGE_STATUS_LABELS: Record<DamageCaseStatus, string> = {
   Open: 'Đang giữ',
   Resolved: 'Đã xử lý',
+}
+
+export const STOCK_DISCREPANCY_STATUS_LABELS: Record<StockDiscrepancyStatus, string> = {
+  PendingReview: 'Chờ xem xét',
+  EvidenceRequested: 'Chờ bằng chứng',
+  FollowUpPending: 'Đang xử lý tiếp',
+  Resolved: 'Đã xử lý',
+  Rejected: 'Từ chối',
+  Duplicate: 'Trùng lặp',
 }
 
 export const DAMAGE_DISPOSITION_LABELS: Record<DamageDisposition, string> = {

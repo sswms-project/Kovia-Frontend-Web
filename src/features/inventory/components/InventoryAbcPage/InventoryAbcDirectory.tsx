@@ -36,7 +36,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import type { InventoryAbcItem, InventoryFilterOption } from '../../types/inventory.types'
-import { formatInventoryQuantity } from '../../utils/inventory-format'
+import { formatAbcCalculationBasis, formatInventoryQuantity } from '../../utils/inventory-format'
 import { InventoryWorkspaceNavigation } from '../InventoryWorkspaceNavigation'
 
 interface InventoryAbcDirectoryProps {
@@ -482,7 +482,7 @@ function AbcResults({ items }: { readonly items: readonly InventoryAbcItem[] }) 
                   {item.cumulativePercentage.toLocaleString('vi-VN')}%
                 </TableCell>
                 <TableCell className="text-xs">
-                  <p>{item.calculationBasis}</p>
+                  <p>{formatAbcCalculationBasis(item.calculationBasis)}</p>
                   <p className="text-muted-foreground">
                     {item.analysisFrom.slice(0, 10)} – {item.analysisTo.slice(0, 10)}
                   </p>
