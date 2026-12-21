@@ -114,3 +114,53 @@ export const stockPolicySchema = z
   })
 
 export type StockPolicyFormValues = z.infer<typeof stockPolicySchema>
+
+export function createLotDateRequestSchema(recorded: {
+  manufacturedDate: string | null
+  expiryDate: string | null
+}) {
+  return z
+    .object({
+      warehouseId: z.string().min(1, 'Vui lòng chọn kho đang giữ hàng'),
+      manufacturedDate: z.string(),
+      expiryDate: z.string(),
+      reason: z.string().trim().min(1, 'Vui lòng nhập lý do').max(400, 'Lý do tối đa 400 ký tự'),
+      files: z
+        .custom<FileList | undefined>()
+        .refine((files) => files && files.length > 0, 'Vui lòng đính kèm ảnh bằng chứng')
+        .refine((files) => !files || files.length <= 5, 'Chỉ đính kèm tối đa 5 tệp'),
+      accuracyConfirmed: z.boolean().refine(Boolean, 'Bạn cần xác nhận thông tin khai là đúng'),
+    })
+    .superRefine((values, context) => {
+      if (recorded.expiryDate && !values.expiryDate) {
+        context.addIssue({
+          code: 'custom',
+          path: ['expiryDate'],
+          message: 'Không được xóa hạn sử dụng đã ghi',
+        })
+      }
+      if (
+        values.manufacturedDate &&
+        values.expiryDate &&
+        values.expiryDate < values.manufacturedDate
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['expiryDate'],
+          message: 'Hạn sử dụng phải bằng hoặc sau ngày sản xuất',
+        })
+      }
+      if (
+        values.manufacturedDate === (recorded.manufacturedDate ?? '') &&
+        values.expiryDate === (recorded.expiryDate ?? '')
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['expiryDate'],
+          message: 'Ngày khai đang trùng với ngày đã ghi',
+        })
+      }
+    })
+}
+
+export type LotDateRequestFormValues = z.infer<ReturnType<typeof createLotDateRequestSchema>>

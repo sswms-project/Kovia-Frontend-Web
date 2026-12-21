@@ -1,6 +1,7 @@
 export { ProductDetailSidebar } from './ProductDetailSidebar'
 export { ProductBarcodePanel } from './ProductBarcodePanel'
 export { ProductSuppliersPanel } from './ProductSuppliersPanel'
+export { LotDateRequests } from './LotDateRequests'
 export { ProductLotsPanel } from './ProductLotsPanel'
 export { ProductWarehousePoliciesPanel } from './ProductWarehousePoliciesPanel'
 export { ProductUnitConversionsPanel } from './ProductUnitConversionsPanel'

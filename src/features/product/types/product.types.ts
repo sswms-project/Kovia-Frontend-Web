@@ -1,3 +1,6 @@
+import type { StockIssueRequestStatus } from '@/features/stock-issue/types/stock-issue.types'
+import type { SupplierReturnStatus } from '@/features/supplier-return/types/supplier-return.types'
+import type { TransferStatus } from '@/features/transfer/types/transfer.types'
 export interface UnitResponse {
   id: string
   unitCode: string
@@ -207,30 +210,75 @@ export interface ProductLot {
   availableQuantity: number
 }
 
+export type LotDateRequestStatus = 'Pending' | 'Approved' | 'Rejected' | 'Withdrawn'
+
+export interface LotDateRequest {
+  id: string
+  lotId: string
+  lotNumber: string
+  warehouseName: string
+  status: LotDateRequestStatus
+  oldManufacturedDate: string | null
+  oldExpiryDate: string | null
+  newManufacturedDate: string | null
+  newExpiryDate: string | null
+  reason: string
+  requestedByName: string
+  requestedAt: string
+  decidedByName: string | null
+  decidedAt: string | null
+  decisionNote: string | null
+  evidence: { id: string; fileName: string; contentType: string }[]
+  receiptCode: string | null
+  receivedByName: string | null
+  receiptApprovedByName: string | null
+  isOwnRequest: boolean
+  canDecide: boolean
+}
+
+export interface SubmitLotDateRequest {
+  warehouseId: string
+  manufacturedDate: string | null
+  expiryDate: string | null
+  reason: string
+  evidenceIds: string[]
+  accuracyConfirmed: boolean
+}
+
+export interface DecideLotDateRequest {
+  approve: boolean
+  note: string | null
+  selfApprovalAcknowledged: boolean
+}
+
 export interface ProductLotImpactWarehouse {
   warehouseId: string
   warehouseName: string
   quantityOnHand: number
   reservedQuantity: number
   availableQuantity: number
-  quarantineSlotId: string | null
-  quarantineSlotCode: string | null
 }
 
-export interface ProductLotAffectedOrder {
-  outboundOrderId: string
-  orderCode: string
-  status: string
+interface ProductLotAffectedDocumentBase {
+  documentId: string
+  documentCode: string
   quantity: number
   warehouseName: string
 }
+
+export type ProductLotAffectedDocument = ProductLotAffectedDocumentBase &
+  (
+    | { documentType: 'StockIssueRequest'; status: StockIssueRequestStatus }
+    | { documentType: 'StockTransfer'; status: TransferStatus }
+    | { documentType: 'SupplierReturnRequest'; status: SupplierReturnStatus }
+  )
 
 export interface ProductLotImpact {
   lotId: string
   lotNumber: string
   status: ProductLotStatus
   warehouses: ProductLotImpactWarehouse[]
-  affectedOrders: ProductLotAffectedOrder[]
+  affectedDocuments: ProductLotAffectedDocument[]
 }
 
 export interface ImportProductItemRequest {

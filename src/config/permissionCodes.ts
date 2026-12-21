@@ -113,6 +113,8 @@ export const P = {
   PRODUCTS_CONFIGURE_POLICY: 'products:configure-policy',
   PRODUCTS_GENERATE_BARCODE: 'products:generate-barcode',
   PRODUCTS_IMPORT: 'products:import',
+  PRODUCTS_UNLOCK_LOT: 'products:unlock-lot',
+  PRODUCTS_CORRECT_LOT: 'products:correct-lot',
 
   // Product categories
   CATEGORIES_VIEW: 'categories:view',
